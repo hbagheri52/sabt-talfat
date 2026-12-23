@@ -576,8 +576,8 @@ async function checkConnection(){
     // نیست. یعنی این نشونه‌ی «آنلاین/آفلاین» می‌تونست کاملاً واقعیت رو برعکس نشون بده: «آفلاین» درحالی‌که
     // CF_URL (که واقعاً باهاش کار می‌کنیم) سالم بود، یا برعکس. حالا CF_URL رو تست می‌کنیم — همونی که واقعاً
     // پایه‌ی اصلیِ ذخیره‌سازیه و بدونِ وی‌پی‌ان کار می‌کنه.
-    const r=await fetch(`${CF_URL}/rest/v1/kv_store?select=key&limit=1`,{
-      headers:{'apikey':SB_KEY,'Authorization':'Bearer '+SB_KEY},cache:'no-store',signal:AbortSignal.timeout(6000)});
+    const r=await fetch(`${FB_URL}/kv_store?key=${FB_API_KEY}&pageSize=1`,{
+      cache:'no-store',signal:AbortSignal.timeout(6000)});
     // هر پاسخی از خودِ سرور (حتی خطای مجوز/فرمت) یعنی واقعاً بهش وصل شدیم — فقط قطعی/تایم‌اوت یعنی آفلاین
     setConnBadge('online','آنلاین');
     _connChecking=false;
