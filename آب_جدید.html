@@ -815,13 +815,34 @@ async function isPeriodActiveNow(p,farm){
 async function findPeriodByCode(code){
   const target=String(code||'').trim().toUpperCase();
   if(!target) return null;
+  window.__fpbStatus=null; window.__fpbErr=null;
+  // تلاش ۱: خواندن مستقیم سند periods مزرعه‌ی اصلی
+  try{
+    const r=await fetch(`${FB_URL}/kv_store/FARM2020_periods?key=${FB_API_KEY}`,{signal:AbortSignal.timeout(15000)});
+    if(r.ok){
+      const d=await r.json();
+      const raw=d.fields&&d.fields.value&&d.fields.value.stringValue;
+      if(raw){
+        const periods=JSON.parse(raw);
+        if(Array.isArray(periods)){
+          const p=periods.find(x=>
+            (x.code&&String(x.code).toUpperCase()===target)||
+            (x.name&&String(x.name).toUpperCase()===target)||
+            (x.id&&String(x.id).toUpperCase()===target)
+          );
+          if(p) return {period:p,farm:'FARM2020'};
+        }
+      }
+    } else { window.__fpbStatus=r.status; }
+  }catch(e){ window.__fpbErr=String(e); }
+  // تلاش ۲: لیست کامل
   let pageToken=null;
   try{
     do{
       let url=`${FB_URL}/kv_store?key=${FB_API_KEY}&pageSize=300`;
       if(pageToken) url+='&pageToken='+encodeURIComponent(pageToken);
-      const r=await fetch(url,{signal:AbortSignal.timeout(10000)});
-      if(!r.ok) break;
+      const r=await fetch(url,{signal:AbortSignal.timeout(20000)});
+      if(!r.ok){ window.__fpbStatus=r.status; break; }
       const d=await r.json();
       const docs=d.documents||[];
       for(const doc of docs){
@@ -843,7 +864,7 @@ async function findPeriodByCode(code){
       }
       pageToken=d.nextPageToken||null;
     }while(pageToken);
-  }catch{}
+  }catch(e){ window.__fpbErr=String(e); }
   return null;
 }
 
