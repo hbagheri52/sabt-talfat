@@ -154,7 +154,9 @@ body{font-family:'Vazirmatn',sans-serif;background:#f0f4f0;min-height:100vh;dire
       <p style="font-size:11px;color:#777;margin-bottom:8px">فایل بکاپ ثبت‌های این دوره را روی گوشی ذخیره کن. به VPN نیاز ندارد. اگر لازم شد، همان فایل را برگردان.</p>
       <button class="btn btn-outline" style="margin-top:0" onclick="downloadTalafatBackup()">⬇️ گرفتن بکاپ روی گوشی</button>
       <button class="btn btn-outline" style="margin-top:8px" onclick="document.getElementById('talafatRestoreInput').click()">⬆️ بازیابی از فایل بکاپ</button>
+      <button class="btn btn-outline" style="margin-top:8px" onclick="restoreTalafatFromServer()">☁️ بازیابی از بکاپ سرور</button>
       <input type="file" id="talafatRestoreInput" accept="application/json,.json" style="display:none" onchange="restoreTalafatBackup(this.files[0])">
+      <p style="font-size:11px;color:#2e7d32;margin-top:8px;font-weight:700">☁️ بکاپ خودکار سرور: فعال — بعد از هر ذخیره، یک نسخه در سرور نگه داشته می‌شود (بدون VPN).</p>
     </div>
   </div>
 </div>
@@ -574,6 +576,7 @@ function raceAnySuccess(promises){
 async function cfSet(k,v){
   try{localStorage.setItem(k,JSON.stringify(v));}catch{}
   const ok=await fbSet(k,v);
+  if(ok&&PERIOD_ID&&k===`e_${PERIOD_ID}`)scheduleTalafatServerBackup();
   if(!ok){
     toast(`⚠️ ذخیره روی سرور ناموفق بود — فقط روی گوشی ذخیره شد`,7000);
   }
@@ -1221,25 +1224,72 @@ async function restoreTalafatBackup(file){
     }
     const savedDate=backup._savedAt?new Date(backup._savedAt).toLocaleString('fa-IR'):'نامشخص';
     if(!confirm(`این بکاپ مربوط به تاریخ ${savedDate} است و ${backup.entries.length} روز دارد.\n\nبا بازیابی، همه ثبت‌های تلفات این دوره با این فایل جایگزین می‌شود — قابل برگشت نیست.\n\nادامه بدهم؟`)){const i0=document.getElementById('talafatRestoreInput');if(i0)i0.value='';return;}
-    toast('🔄 در حال بازیابی...',5000);
-    let old=[];
-    try{const cur=await cfGetFresh(`e_${PERIOD_ID}`);if(Array.isArray(cur))old=cur;}catch{}
-    try{await backupBeforeSave(`e_${PERIOD_ID}`,old);}catch{}
-    const ok=await cfSet(`e_${PERIOD_ID}`,backup.entries);
-    if(ok){
-      try{localStorage.setItem(`e_${PERIOD_ID}`,JSON.stringify(backup.entries));}catch{}
-      toast('✅ بازیابی انجام شد',4000);
-      await loadHistory(true);
-      await setUnregisteredDate(PERIOD_ID,backup.entries);
-      logChange('ثبت تلفات','بازیابی از فایل',`${backup.entries.length} روز از بکاپ ${savedDate}`);
-    }else{
-      toast('⚠️ بازیابی روی سرور انجام نشد — دوباره امتحان کن',6000);
-    }
+    await _applyTalafatBackup(backup,savedDate,'بازیابی از فایل');
   }catch(e){
     toast('⚠️ خطا در خواندن فایل: '+e.message,5000);
   }
   const inp=document.getElementById('talafatRestoreInput');
   if(inp)inp.value='';
+}
+async function _applyTalafatBackup(backup,savedDate,logLabel){
+  toast('🔄 در حال بازیابی...',5000);
+  let old=[];
+  try{const cur=await cfGetFresh(`e_${PERIOD_ID}`);if(Array.isArray(cur))old=cur;}catch{}
+  try{await backupBeforeSave(`e_${PERIOD_ID}`,old);}catch{}
+  const ok=await cfSet(`e_${PERIOD_ID}`,backup.entries);
+  if(ok){
+    try{localStorage.setItem(`e_${PERIOD_ID}`,JSON.stringify(backup.entries));}catch{}
+    toast('✅ بازیابی انجام شد',4000);
+    await loadHistory(true);
+    await setUnregisteredDate(PERIOD_ID,backup.entries);
+    logChange('ثبت تلفات',logLabel||'بازیابی',`${backup.entries.length} روز از بکاپ ${savedDate}`);
+  }else{
+    toast('⚠️ بازیابی روی سرور انجام نشد — دوباره امتحان کن',6000);
+  }
+}
+// ═══ بکاپ خودکار روی سرور (Firestore) — بدون نیاز به VPN ═══
+// بعد از هر ذخیره‌ی موفق، یک نسخه‌ی پشتیبان در سرور نگه داشته می‌شود؛ ۵ نسخه‌ی آخر چرخشی می‌مانند
+const SRV_BAK_SLOTS=5;
+const SRV_BAK_PREFIX='sbk_tal';
+let _srvBakTimer=null;
+function _srvBakKeys(){return Array.from({length:SRV_BAK_SLOTS},(_,i)=>`${SRV_BAK_PREFIX}_${PERIOD_ID}_${i}`);}
+function _srvBakIdxKey(){return `srvBakIdx_${SRV_BAK_PREFIX}_${PERIOD_ID}`;}
+function scheduleTalafatServerBackup(){
+  if(!FARM||!PERIOD_ID)return;
+  if(_srvBakTimer)clearTimeout(_srvBakTimer);
+  _srvBakTimer=setTimeout(()=>{_srvBakTimer=null;autoServerBackupTalafat().catch(()=>{});},1500);
+}
+async function autoServerBackupTalafat(){
+  try{
+    if(!FARM||!PERIOD_ID)return;
+    let entries=null;
+    try{const lc=localStorage.getItem(`e_${PERIOD_ID}`);const a=lc?JSON.parse(lc):null;if(Array.isArray(a))entries=a;}catch{}
+    if(!Array.isArray(entries))return;
+    const snap={_type:'talafat-server-backup',_version:1,_periodId:PERIOD_ID,_periodCode:PERIOD_CODE,_farm:FARM,_savedAt:new Date().toISOString(),entries};
+    if(JSON.stringify(snap).length>900000)return; // بزرگ‌تر از حد مجاز سند سرور
+    let idx=0;try{idx=Number(localStorage.getItem(_srvBakIdxKey())||0)||0;}catch{}
+    idx=((idx%SRV_BAK_SLOTS)+SRV_BAK_SLOTS)%SRV_BAK_SLOTS;
+    const ok=await fbSet(`${SRV_BAK_PREFIX}_${PERIOD_ID}_${idx}`,snap);
+    if(ok){
+      try{localStorage.setItem(_srvBakIdxKey(),String((idx+1)%SRV_BAK_SLOTS));localStorage.setItem(`srvBakLast_${SRV_BAK_PREFIX}_${PERIOD_ID}`,snap._savedAt);}catch{}
+    }
+  }catch(e){console.warn('server backup failed',e);}
+}
+async function _latestServerBackupTalafat(){
+  const res=await Promise.all(_srvBakKeys().map(async k=>{try{const r=await fbGet(k);return r&&r.value?r.value:null;}catch{return null;}}));
+  const valid=res.filter(x=>x&&x._type==='talafat-server-backup'&&Array.isArray(x.entries));
+  if(!valid.length)return null;
+  valid.sort((a,b)=>String(b._savedAt||'').localeCompare(String(a._savedAt||'')));
+  return valid[0];
+}
+async function restoreTalafatFromServer(){
+  toast('🔄 در حال بررسی بکاپ‌های سرور...',4000);
+  const backup=await _latestServerBackupTalafat();
+  if(!backup){toast('⚠️ هنوز بکاپ سروری ثبت نشده است',5000);return;}
+  if(backup._periodId&&PERIOD_ID&&backup._periodId!==PERIOD_ID){toast('⚠️ این بکاپ مربوط به دوره دیگری است',5000);return;}
+  const savedDate=backup._savedAt?new Date(backup._savedAt).toLocaleString('fa-IR'):'نامشخص';
+  if(!confirm(`آخرین بکاپ سرور مربوط به ${savedDate} است و ${backup.entries.length} روز دارد.\n\nبا بازیابی، همه ثبت‌های تلفات این دوره با این بکاپ جایگزین می‌شود — قابل برگشت نیست.\n\nادامه بدهم؟`))return;
+  await _applyTalafatBackup(backup,savedDate,'بازیابی از بکاپ سرور');
 }
 
 // ساخت سالن‌ها
