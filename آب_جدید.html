@@ -381,7 +381,9 @@ if('serviceWorker' in navigator){
       <p style="font-size:11px;color:#999;margin:0 0 10px">یه فایل از کلِ داده‌هایِ آبِ این دوره (تاریخچه، کارت، تنظیمات) بگیر و جایی نگه‌دار. اگه یه‌روز چیزی خراب شد، همون فایل رو برگردون.</p>
       <button class="btn-save" onclick="downloadWaterBackup()">⬇️ گرفتنِ بک‌آپ</button>
       <button class="btn-save" style="margin-top:8px;background:#0277bd" onclick="document.getElementById('restoreFileInput').click()">⬆️ بازیابی از فایلِ بک‌آپ</button>
+      <button class="btn-save" style="margin-top:8px;background:#00695c" onclick="restoreWaterFromServer()">☁️ بازیابی از بک‌آپ سرور</button>
       <input type="file" id="restoreFileInput" accept="application/json" style="display:none" onchange="restoreWaterBackup(this.files[0])">
+      <p style="font-size:11px;color:#2e7d32;margin:8px 0 0;font-weight:700">☁️ بک‌آپ خودکار سرور: فعال — بعد از هر ذخیره، یک نسخه در سرور نگه داشته می‌شود (بدون VPN).</p>
     </div>
     <div class="card">
       <h3>🗑️ عملیاتِ صفِ ارسال (احتیاط)</h3>
@@ -784,6 +786,7 @@ function raceAnySuccess(promises){
 async function cfSet(k,v){
   try{localStorage.setItem(k,JSON.stringify(v));}catch{}
   const ok=await fbSet(k,v);
+  if(ok&&PERIOD_ID&&(k===`e_${PERIOD_ID}`||k===`waterlog_${PERIOD_ID}`||k===`waterCfg_${PERIOD_ID}`))scheduleWaterServerBackup();
   if(!ok){
     toast(`⚠️ ذخیره روی سرور ناموفق بود — فقط روی گوشی ذخیره شد`,7000);
   }
@@ -963,27 +966,73 @@ async function restoreWaterBackup(file){
     }
     const savedDate=backup._savedAt?new Date(backup._savedAt).toLocaleString('fa-IR'):'نامشخص';
     if(!confirm(`این بک‌آپ مربوط به تاریخِ ${savedDate} هست و شاملِ ${backup.log.length} ثبته.\n\nبا بازیابیِ این فایل، همه‌یِ داده‌هایِ فعلیِ آبِ این دوره (کارت و تاریخچه) با محتوایِ این بک‌آپ جایگزین می‌شه — این کار قابلِ‌برگشت نیست.\n\nادامه بدم؟`))return;
-    toast('🔄 در حال بازیابی...',5000);
-    const ok1=await cfSet(`e_${PERIOD_ID}`,backup.entries);
-    const ok2=await cfSet(`waterlog_${PERIOD_ID}`,backup.log);
-    let ok3=true;
-    if(backup.cfg)ok3=await cfSet(`waterCfg_${PERIOD_ID}`,backup.cfg);
-    if(ok1&&ok2&&ok3){
-      toast('✅ بازیابی انجام شد — صفحه رو دوباره باز کن تا همه‌جا به‌روز بشه',5000);
-      _archiveLogCache=backup.log;
-      renderPeriodTotal(backup.entries);
-      renderAllTankHistories(backup.log);
-      if(backup.cfg){
-        document.getElementById('cfgAmount').value=backup.cfg.amount||'';
-        document.getElementById('cfgCooldown').value=backup.cfg.cooldownMin||'';
-      }
-    }else{
-      toast('⚠️ بازیابی فقط بخشی انجام شد — دوباره امتحان کن',5000);
-    }
+    await _applyWaterBackup(backup);
   }catch(e){
     toast('⚠️ خطا تو خوندنِ فایل: '+e.message,5000);
   }
   document.getElementById('restoreFileInput').value='';
+}
+async function _applyWaterBackup(backup){
+  toast('🔄 در حال بازیابی...',5000);
+  const ok1=await cfSet(`e_${PERIOD_ID}`,backup.entries);
+  const ok2=await cfSet(`waterlog_${PERIOD_ID}`,backup.log);
+  let ok3=true;
+  if(backup.cfg)ok3=await cfSet(`waterCfg_${PERIOD_ID}`,backup.cfg);
+  if(ok1&&ok2&&ok3){
+    toast('✅ بازیابی انجام شد — صفحه رو دوباره باز کن تا همه‌جا به‌روز بشه',5000);
+    _archiveLogCache=backup.log;
+    renderPeriodTotal(backup.entries);
+    renderAllTankHistories(backup.log);
+    if(backup.cfg){
+      document.getElementById('cfgAmount').value=backup.cfg.amount||'';
+      document.getElementById('cfgCooldown').value=backup.cfg.cooldownMin||'';
+    }
+  }else{
+    toast('⚠️ بازیابی فقط بخشی انجام شد — دوباره امتحان کن',5000);
+  }
+}
+// ═══ بک‌آپ خودکار روی سرور (Firestore) — بدون نیاز به VPN ═══
+const SRV_BAK_SLOTS=5;
+const SRV_BAK_PREFIX='sbk_water';
+let _srvBakTimer=null,_srvBakLast=0;
+function _srvBakKeys(){return Array.from({length:SRV_BAK_SLOTS},(_,i)=>`${SRV_BAK_PREFIX}_${PERIOD_ID}_${i}`);}
+function _srvBakIdxKey(){return `srvBakIdx_${SRV_BAK_PREFIX}_${PERIOD_ID}`;}
+function scheduleWaterServerBackup(){
+  if(!FARM||!PERIOD_ID)return;
+  if(_srvBakTimer)clearTimeout(_srvBakTimer);
+  _srvBakTimer=setTimeout(()=>{_srvBakTimer=null;if(Date.now()-_srvBakLast<60000)return;autoServerBackupWater().catch(()=>{});},1500);
+}
+function _lsJson(k){try{const lc=localStorage.getItem(k);return lc?JSON.parse(lc):null;}catch{return null;}}
+async function autoServerBackupWater(){
+  try{
+    if(!FARM||!PERIOD_ID)return;
+    const entries=_lsJson(`e_${PERIOD_ID}`);
+    const log=_lsJson(`waterlog_${PERIOD_ID}`);
+    const cfg=_lsJson(`waterCfg_${PERIOD_ID}`);
+    if(!Array.isArray(entries)&&!Array.isArray(log))return;
+    const snap={_type:'water-server-backup',_version:1,_periodId:PERIOD_ID,_periodCode:PERIOD_CODE,_farm:FARM,_savedAt:new Date().toISOString(),entries:Array.isArray(entries)?entries:[],log:Array.isArray(log)?log:[],cfg:cfg||null};
+    if(JSON.stringify(snap).length>900000)return; // بزرگ‌تر از حد مجاز سند سرور
+    let idx=0;try{idx=Number(localStorage.getItem(_srvBakIdxKey())||0)||0;}catch{}
+    idx=((idx%SRV_BAK_SLOTS)+SRV_BAK_SLOTS)%SRV_BAK_SLOTS;
+    const ok=await fbSet(`${SRV_BAK_PREFIX}_${PERIOD_ID}_${idx}`,snap);
+    if(ok)try{_srvBakLast=Date.now();localStorage.setItem(_srvBakIdxKey(),String((idx+1)%SRV_BAK_SLOTS));localStorage.setItem(`srvBakLast_${SRV_BAK_PREFIX}_${PERIOD_ID}`,snap._savedAt);}catch{}
+  }catch(e){console.warn('server backup failed',e);}
+}
+async function _latestServerBackupWater(){
+  const res=await Promise.all(_srvBakKeys().map(async k=>{try{const r=await fbGet(k);return r&&r.value?r.value:null;}catch{return null;}}));
+  const valid=res.filter(x=>x&&x._type==='water-server-backup'&&Array.isArray(x.entries)&&Array.isArray(x.log));
+  if(!valid.length)return null;
+  valid.sort((a,b)=>String(b._savedAt||'').localeCompare(String(a._savedAt||'')));
+  return valid[0];
+}
+async function restoreWaterFromServer(){
+  toast('🔄 در حال بررسی بک‌آپ‌های سرور...',4000);
+  const backup=await _latestServerBackupWater();
+  if(!backup){toast('⚠️ هنوز بک‌آپ سروری ثبت نشده است',5000);return;}
+  if(backup._periodId&&PERIOD_ID&&backup._periodId!==PERIOD_ID){toast('⚠️ این بک‌آپ مربوط به دوره دیگری است',5000);return;}
+  const savedDate=backup._savedAt?new Date(backup._savedAt).toLocaleString('fa-IR'):'نامشخص';
+  if(!confirm(`آخرین بک‌آپ سرور مربوط به تاریخِ ${savedDate} هست و شاملِ ${backup.log.length} ثبته.\n\nبا بازیابی، همه‌یِ داده‌هایِ فعلیِ آبِ این دوره با این بک‌آپ جایگزین می‌شه — قابلِ‌برگشت نیست.\n\nادامه بدم؟`))return;
+  await _applyWaterBackup(backup);
 }
 async function resetAllWaterData(){
   if(!confirm('مطمئنی؟ همه‌ی داده‌های آبِ این دوره (سابقه‌ها و مقدارهای آب توی کارت) برای همیشه پاک می‌شه.'))return;
