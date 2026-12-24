@@ -10164,9 +10164,17 @@ async function backupFlow(){
     <p style="font-size:14px;font-weight:600;line-height:1.8;margin-bottom:6px">${msg}</p>
     <p style="font-size:12px;color:#666;margin-bottom:16px;direction:ltr">${r.fname}</p>
     <div class="btn-row" style="justify-content:center;flex-wrap:wrap">
-      <button class="btn btn-g" style="flex:1 1 100%" id="bkTgBtn" onclick="_tgSendBackup()">📨 ارسال به تلگرام</button>
+      <button class="btn btn-g" style="flex:1 1 100%" onclick="_saveBackupFile()">⬇️ ذخیره فایل روی گوشی</button>
+      <button class="btn btn-out" style="flex:1 1 100%" onclick="_shareBackup()">📤 اشتراک‌گذاری (انتخاب پوشه)</button>
+      <button class="btn btn-out" style="flex:1 1 100%" id="bkTgBtn" onclick="_tgSendBackup()">📨 ارسال به تلگرام</button>
       <button class="btn btn-out" style="flex:1 1 100%" onclick="closeM('confirmModal')">❌ بستن</button>
     </div>`);
+}
+function _saveBackupFile(){
+  const r=window._bkReady;if(!r)return;
+  _saveBlobFile(r.blob,r.fname);
+  closeM('confirmModal');
+  toast('✅ فایل بکاپ روی گوشی ذخیره شد',4000);
 }
 async function _tgSendBackup(){
   const r=window._bkReady;if(!r)return;
