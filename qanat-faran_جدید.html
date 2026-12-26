@@ -316,6 +316,18 @@ function whenLeafletReady(cb, triesLeft){
   .payment-row .p-amount{ font-weight:700; color:var(--water-blue); font-family:Georgia,serif; font-size:15px; white-space:nowrap; }
   .payment-empty{ padding:30px 16px; text-align:center; color:var(--ink-faint); font-size:13px; }
   .lands-map{ width:100%; height:340px; border-radius:12px; border:1px solid var(--paper-border); z-index:0; }
+  /* نوار کنترل نقشه (زوم + انتخاب لایه) — کاملاً بیرون خودِ نقشه، نه شناور روش */
+  .map-toolbar{ display:flex; align-items:center; gap:8px; margin-bottom:8px; }
+  .map-zoom-btn{
+    width:38px; height:38px; flex-shrink:0; border-radius:8px; border:1px solid var(--paper-border);
+    background:var(--paper); color:var(--ink-soft); font-size:18px; font-weight:700; cursor:pointer;
+    display:flex; align-items:center; justify-content:center;
+  }
+  .map-zoom-btn:active{ background:var(--paper2); }
+  .map-layer-select{
+    flex:1; min-width:0; border-radius:8px; padding:8px 10px; border:1px solid var(--paper-border);
+    font-family:inherit; font-size:12px; background:#fff; color:var(--ink);
+  }
   .loc-preview-map{ width:100%; height:220px; border-radius:10px; border:1px solid var(--paper-border); z-index:0; margin-bottom:6px; }
   .edge-length-label{ background:transparent !important; border:none !important; display:flex; align-items:center; justify-content:center; }
   .plots-outer-box{ border:2px solid var(--sea); border-radius:14px; padding:12px; margin-bottom:14px; background:var(--paper2); }
@@ -455,6 +467,41 @@ function whenLeafletReady(cb, triesLeft){
     border:1px solid var(--paper-border); border-radius:8px; background:var(--paper2); cursor:pointer;
   }
   .jooy-check-row input{ width:15px; height:15px; accent-color:var(--water-blue); flex-shrink:0; }
+
+  /* تب «جوی‌بندی» — پی‌ریزیِ گروه‌بندیِ جدیدِ مالکان بین جوی‌ها */
+  .realloc-summary{
+    background:var(--paper); border:1px solid var(--paper-border); border-radius:12px; padding:14px; margin-bottom:16px;
+  }
+  .realloc-group{
+    background:var(--paper); border:2px solid var(--paper-border); border-radius:14px; padding:12px; margin-bottom:14px;
+  }
+  .realloc-group.over{ border-color:#C0392B; background:#FDECEA; }
+  .realloc-group.near{ border-color:#D68910; background:#FFF8E6; }
+  .realloc-group-header{ display:flex; align-items:center; justify-content:space-between; margin-bottom:8px; gap:8px; }
+  .realloc-group-name{ font-weight:800; font-size:14px; color:var(--sea); cursor:pointer; }
+  .realloc-group-total{ font-size:13px; font-weight:800; font-family:Georgia,serif; }
+  .realloc-group-total.over{ color:#C0392B; }
+  .realloc-group-total.near{ color:#B8860B; }
+  .realloc-group-total.ok{ color:var(--header-green-dark); }
+  .realloc-owner-chip{
+    display:inline-flex; align-items:center; gap:6px; background:var(--paper2); border:1px solid var(--paper-border);
+    border-radius:20px; padding:5px 6px 5px 12px; margin:0 4px 6px 0; font-size:12px;
+  }
+  .realloc-owner-chip button{ background:none; border:none; color:var(--clay); cursor:pointer; font-size:14px; padding:2px 4px; line-height:1; }
+  .realloc-add-select{
+    width:100%; border-radius:8px; padding:7px 9px; border:1px dashed var(--sea); font-family:inherit; font-size:12px;
+    background:var(--paper2); color:var(--sea); margin-top:6px;
+  }
+  .realloc-unassigned-row{
+    display:flex; align-items:center; justify-content:space-between; gap:8px; padding:8px 10px;
+    border:1px solid var(--paper-border); border-radius:8px; margin-bottom:6px; background:var(--paper);
+  }
+  .realloc-unassigned-name{ font-size:13px; font-weight:600; }
+  .realloc-unassigned-amount{ font-size:12px; color:var(--clay); font-weight:700; font-family:Georgia,serif; flex-shrink:0; }
+  .realloc-unassigned-select{
+    border-radius:8px; padding:6px 8px; border:1px solid var(--paper-border); font-family:inherit; font-size:11px;
+    background:#fff; color:var(--ink); flex-shrink:0; max-width:130px;
+  }
 </style>
 </head>
 <body>
@@ -504,6 +551,10 @@ function whenLeafletReady(cb, triesLeft){
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 015 0c0 1.5-2.5 2-2.5 3.5M12 16.5v.01"/></svg>
         دریافتی‌ها
       </button>
+      <button class="tab-btn" id="tabReallocBtn" onclick="setTab('realloc')">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>
+        جوی‌بندی
+      </button>
     </div>
   </header>
 
@@ -527,6 +578,7 @@ function whenLeafletReady(cb, triesLeft){
     <button id="manualSaveBtn" onclick="manualSaveAll()" style="display:block;width:100%;margin:16px 0 8px;padding:11px;background:var(--header-green);color:#fff;border:none;border-radius:10px;font-weight:800;font-size:13px;cursor:pointer;">💾 ذخیره در سرور</button>
     <div class="backup-bar" style="display:flex; gap:8px; margin:0 0 8px;">
       <button class="btn btn-gps" style="flex:1; justify-content:center; padding:8px 6px; font-size:12px;" onclick="startCalculator()">🧮 ماشین‌حساب سرجه</button>
+      <button class="btn btn-gps" style="flex:1; justify-content:center; padding:8px 6px; font-size:12px;" onclick="startTopOwners()">🏆 مالکانِ برتر</button>
     </div>
     <div class="backup-bar" style="display:flex; gap:8px; margin:0 0 4px;">
       <button class="btn btn-gps" style="flex:1; justify-content:center; padding:8px 6px; font-size:12px;" onclick="exportBackup()">💾 پشتیبان‌گیری از همهٔ داده‌ها</button>
@@ -548,6 +600,8 @@ function whenLeafletReady(cb, triesLeft){
   <div id="scheduleView" class="schedule-wrap" style="display:none;"></div>
 
   <div id="landsView" class="schedule-wrap" style="display:none;"></div>
+
+  <div id="reallocView" class="schedule-wrap" style="display:none;"></div>
 </div>
 
 
@@ -892,6 +946,7 @@ async function manualSaveAll(){
       csSetRemote('delegate_loans', delegateLoans, true),
       csSetRemote('custom_schedules', customSchedules, true),
       csSetRemote('deleted_ids', Array.from(deletedRecordIds), true),
+      csSetRemote('realloc_plan', reallocPlan, true),
     ]);
     allOk = results.every(Boolean);
   }catch(e){ allOk = false; }
@@ -945,9 +1000,9 @@ function csMergeById(localArr, serverArr){
 
 // موقع باز شدن برنامه، یه بار از سرور می‌خونیم تا اگه گوشی چیزی کم داشت (یا خالی بود)، پر بشه
 async function pullFromCloud(){
-  const [srvRecords, srvPayments, srvPhones, srvGroupNames, srvJooyOrder, srvRotationGroups, srvDelegateLoans, srvDeletedIds, srvCustomSchedules] = await Promise.all([
+  const [srvRecords, srvPayments, srvPhones, srvGroupNames, srvJooyOrder, srvRotationGroups, srvDelegateLoans, srvDeletedIds, srvCustomSchedules, srvReallocPlan] = await Promise.all([
     csGetRemote('records'), csGetRemote('payments'), csGetRemote('person_phones'),
-    csGetRemote('group_names'), csGetRemote('jooy_order'), csGetRemote('rotation_groups'), csGetRemote('delegate_loans'), csGetRemote('deleted_ids'), csGetRemote('custom_schedules')
+    csGetRemote('group_names'), csGetRemote('jooy_order'), csGetRemote('rotation_groups'), csGetRemote('delegate_loans'), csGetRemote('deleted_ids'), csGetRemote('custom_schedules'), csGetRemote('realloc_plan')
   ]);
 
   let changed = false;
@@ -1023,6 +1078,11 @@ async function pullFromCloud(){
   if(Array.isArray(srvCustomSchedules) && srvCustomSchedules.length && !customSchedules.length){
     customSchedules = srvCustomSchedules;
     try{ localStorage.setItem(CUSTOM_SCHEDULES_KEY, JSON.stringify(customSchedules)); }catch(e){}
+  }
+  if(srvReallocPlan && Array.isArray(srvReallocPlan.groups) && (srvReallocPlan.groups.length || (srvReallocPlan.draftRows||[]).length) && !reallocPlan.groups.length && !(reallocPlan.draftRows||[]).length){
+    reallocPlan = srvReallocPlan;
+    try{ localStorage.setItem(REALLOC_KEY, JSON.stringify(reallocPlan)); }catch(e){}
+    if(state.activeTab === 'realloc') renderRealloc();
   }
 
   if(changed){
@@ -1202,13 +1262,16 @@ function setTab(tab){
   document.getElementById('tabPaymentsBtn').classList.toggle('active', tab==='payments');
   document.getElementById('tabScheduleBtn').classList.toggle('active', tab==='schedule');
   document.getElementById('tabLandsBtn').classList.toggle('active', tab==='lands');
+  document.getElementById('tabReallocBtn').classList.toggle('active', tab==='realloc');
   document.getElementById('recordsView').style.display = tab==='records' ? 'block' : 'none';
   document.getElementById('paymentsView').style.display = tab==='payments' ? 'block' : 'none';
   document.getElementById('scheduleView').style.display = tab==='schedule' ? 'block' : 'none';
   document.getElementById('landsView').style.display = tab==='lands' ? 'block' : 'none';
+  document.getElementById('reallocView').style.display = tab==='realloc' ? 'block' : 'none';
   if(tab==='payments') renderPayments();
   if(tab==='schedule') renderSchedule();
   if(tab==='lands') renderLands();
+  if(tab==='realloc') renderRealloc();
 }
 
 /* ---------------- Records view ---------------- */
@@ -1228,10 +1291,12 @@ function renderFlowBar(){
 
 function renderStatRow(){
   const grandTotal = state.records.reduce((s,r)=>s+(Number(r.amount)||0),0);
+  const grandDiff = grandTotal - 720;
+  const grandMismatch = Math.abs(grandDiff) > 0.001;
   const row = document.getElementById('statRow');
   row.innerHTML = `
     <div class="stat-pill" style="display:flex; flex-direction:column; gap:2px; align-items:center;">
-      <span>جمع سرجه‌ها: <b>${grandTotal}</b> از ۷۲۰</span>
+      <span>جمع سرجه‌ها: <b style="${grandMismatch?'color:#FFD7D2;':''}">${grandTotal}</b> از ۷۲۰${grandMismatch ? ` <span style="color:#FFD7D2;font-weight:800;">⚠️${grandDiff>0?'+':''}${grandDiff.toLocaleString('fa-IR',{maximumFractionDigits:2})}</span>` : ''}</span>
       <span>جوی‌ها: <b>${JOOY_ORDER.length}</b></span>
     </div>
     <div class="stat-pill" style="display:flex; flex-direction:column; gap:2px; align-items:center;">
@@ -1279,6 +1344,12 @@ function renderGroups(){
     const rows = filteredRowsFor(gi);
     const subtotal = state.records.filter(r=>r.jooyIndex===gi).reduce((s,r)=>s+(Number(r.amount)||0),0);
     const isOpen = isSearching ? rows.length > 0 : state.openJooy === gi;
+    // هر جوی طبق تعریف باید دقیقاً ۹۰ سرجه باشه — اگه جمعش (با کمی رواداری برای خطای اعشاری) با ۹۰ فرق داشت، هشدار می‌دیم
+    const diffFrom90 = subtotal - 90;
+    const hasMismatch = Math.abs(diffFrom90) > 0.001;
+    const mismatchBadge = hasMismatch
+      ? ` <span title="${diffFrom90 > 0 ? `${diffFrom90.toLocaleString('fa-IR',{maximumFractionDigits:2})} سرجه بیشتر از ۹۰` : `${Math.abs(diffFrom90).toLocaleString('fa-IR',{maximumFractionDigits:2})} سرجه کمتر از ۹۰`}" style="font-size:11px;color:#C0392B;font-weight:800;">⚠️${diffFrom90>0?'+':''}${diffFrom90.toLocaleString('fa-IR',{maximumFractionDigits:2})}</span>`
+      : '';
     return `
       <div class="group">
         <button class="group-header ${isOpen?'open':''}" onclick="setOpenJooy(${gi})">
@@ -1288,7 +1359,7 @@ function renderGroups(){
             <span class="group-count">(${rows.length} ردیف)</span>
           </div>
           <div class="group-header-right">
-            <span class="group-subtotal">جمع: <b>${subtotal}</b></span>
+            <span class="group-subtotal">جمع: <b>${subtotal}</b>${mismatchBadge}</span>
             <svg class="chevron ${isOpen?'open':''}" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
           </div>
         </button>
@@ -1402,6 +1473,16 @@ function renderModalInner(){
 
   if(state.modal.mode === 'calculator'){
     renderCalculatorModal(root);
+    return;
+  }
+
+  if(state.modal.mode === 'topOwners'){
+    renderTopOwnersModal(root);
+    return;
+  }
+
+  if(state.modal.mode === 'plotMap'){
+    renderPlotMapModal(root);
     return;
   }
 
@@ -1721,6 +1802,31 @@ function renderModalInner(){
               </div>
             </div>`).join('') : `<p class="loc-preview-hint">هنوز نقطه‌ای برای این پلاک ثبت نشده.</p>`}
           ${(plot.points.length || plot.manualArea != null) ? areaLineHtml(plot.points, plot.manualArea) : ''}
+          ${(() => {
+            const n = plot.points.length;
+            if(n < 2) return '';
+            const edgeCount = n >= 3 ? n : n - 1;
+            const computed = plotEdgeLengths(plot.points);
+            const overrides = Array.isArray(plot.manualEdgeLengths) ? plot.manualEdgeLengths : [];
+            const rows = [];
+            for(let i = 0; i < edgeCount; i++){
+              const nextIdx = (i+1) % n;
+              const autoVal = computed[i];
+              const overrideVal = overrides[i];
+              rows.push(`
+                <div class="edit-field" style="margin-bottom:8px;">
+                  <label>ضلعِ ${toFaDigits(i+1)} (نقطهٔ ${toFaDigits(i+1)} ⟶ نقطهٔ ${toFaDigits(nextIdx+1)}) — خودکار از GPS: ${autoVal.toLocaleString('fa-IR',{maximumFractionDigits:1})} متر</label>
+                  <div style="display:flex;gap:6px;">
+                    <input class="edit-input" id="edge-len-${pIdx}-${i}" type="number" step="0.01" min="0" placeholder="متر — خالی بذاری، همون مقدارِ GPS استفاده می‌شه" value="${(overrideVal != null && !isNaN(overrideVal)) ? overrideVal : ''}" style="flex:1;" />
+                    ${(overrideVal != null && !isNaN(overrideVal)) ? `<button type="button" class="btn btn-ghost" style="padding:0 12px;font-size:11px;flex-shrink:0;" onclick="revertEdgeLengthToAuto('${r.id}', ${pIdx}, ${i})">↺ خودکار</button>` : ''}
+                  </div>
+                </div>`);
+            }
+            return `<div class="edit-field" style="background:var(--paper2); border-radius:10px; padding:10px; margin-top:10px;">
+              <label style="font-weight:700;">📏 طولِ اضلاع (اگه با نوارِ متر دقیق‌تر اندازه گرفتی، همینجا وارد کن)</label>
+              ${rows.join('')}
+            </div>`;
+          })()}
           <div class="edit-field" style="margin-top:10px;">
             <label>مساحت اندازه‌گیری‌شده با نرم‌افزار متر (متر مربع) — اختیاری</label>
             <input class="edit-input" id="plot-area-${pIdx}" type="number" step="0.01" placeholder="مثلاً 520" value="${plot.manualArea != null ? escapeHtml(plot.manualArea) : ''}" />
@@ -1762,6 +1868,15 @@ function renderModalInner(){
             📍 دریافت موقعیت از GPS (وقتی توی زمین ایستادید بزنید، ۶ ثانیه صبر کنید)
           </button>
           <div id="gpsStatus" class="gps-status"></div>
+          <div class="map-toolbar">
+            <button type="button" class="map-zoom-btn" onclick="zoomLocPreviewMap(-1)">−</button>
+            <button type="button" class="map-zoom-btn" onclick="zoomLocPreviewMap(1)">+</button>
+            <select class="map-layer-select" id="locmap-layer-select" onchange="switchLocPreviewLayer(this.value)">
+              <option value="google" selected>🛰️ ماهواره (گوگل - وضوح بالاتر)</option>
+              <option value="esri">🛰️ ماهواره (Esri)</option>
+              <option value="street">🗺️ نقشه خیابانی</option>
+            </select>
+          </div>
           <div id="locPreviewMap" class="loc-preview-map"></div>
           <div class="nudge-pad-wrap">
             <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;justify-content:center;">
@@ -1825,7 +1940,12 @@ function renderModalInner(){
            <b style="color:${colorForPlot(pIdx)};">🏷️ پلاک ${toFaDigits(pIdx+1)} — ${toFaDigits(plot.points.length)} نقطه</b>
            <span style="font-size:13px; font-weight:800; color:${colorForPlot(pIdx)};">${isOpen ? 'بستن ▴' : 'نمایش نقاط ▾'}</span>
          </div>
-         ${isOpen ? `<div style="margin-top:8px;">${plot.points.map((p,i) => `<a class="btn btn-map" style="width:100%;justify-content:center;margin-bottom:6px;" href="https://www.google.com/maps?q=${p.lat},${p.lng}" target="_blank" rel="noopener">نقطهٔ ${i+1}: ${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}</a>`).join('')}</div>` : ''}
+         ${isOpen ? `
+         <button type="button" class="btn btn-map" style="width:100%;justify-content:center;margin-top:8px;" onclick="event.stopPropagation(); openPlotFullscreenMap('${r.id}', ${pIdx});">
+           🗺️ نمایشِ کلِ پلاک تمام‌صفحه — ویرایشِ اضلاع/نقاط
+         </button>
+         <div style="margin-top:8px;">${plot.points.map((p,i) => `<a class="btn btn-map" style="width:100%;justify-content:center;margin-bottom:6px;" href="https://www.google.com/maps?q=${p.lat},${p.lng}" target="_blank" rel="noopener">نقطهٔ ${i+1}: ${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}</a>`).join('')}</div>
+         ` : ''}
          ${(plot.points.length >= 3 || plot.manualArea != null) ? areaLineHtml(plot.points, plot.manualArea) : ''}
          ${plot.plaqueNote ? `<div class="modal-note-box" style="margin-top:6px;">🏷️ ${escapeHtml(plot.plaqueNote)}</div>` : ''}
        </div>
@@ -1913,6 +2033,21 @@ function startLocation(id){
 let locPreviewMapInstance = null;
 let locPreviewMarker = null;
 let locPendingMarker = null;
+let locPreviewLayers = {}; // { street, esri, google } — برای نوارِ کنترلِ بیرونِ نقشه
+let locPreviewCurrentLayerKey = 'google';
+
+// دکمه‌های +/- بیرونِ نقشهٔ پیش‌نمایشِ موقعیت (نه شناور روی خودِ نقشه)
+function zoomLocPreviewMap(delta){
+  if(locPreviewMapInstance) locPreviewMapInstance.setZoom(locPreviewMapInstance.getZoom() + delta);
+}
+// منوی انتخابِ لایهٔ نقشه، بیرونِ نقشهٔ پیش‌نمایشِ موقعیت
+function switchLocPreviewLayer(key){
+  if(!locPreviewMapInstance || !locPreviewLayers[key]) return;
+  const cur = locPreviewLayers[locPreviewCurrentLayerKey];
+  if(cur) locPreviewMapInstance.removeLayer(cur);
+  locPreviewMapInstance.addLayer(locPreviewLayers[key]);
+  locPreviewCurrentLayerKey = key;
+}
 
 // یه پین موقت (نارنجی، قابل کشیدن) نشون می‌ده که هنوز ذخیره نشده — تا با «افزودن این نقطه» تایید بشه
 // نقطهٔ پیشنهادی (پین بعلاوه‌ای) رو با فلش‌ها به‌اندازهٔ چند سانتی‌متر/متر جابجا می‌کنه — برای ریزتنظیم دقیق‌تر از GPS
@@ -2016,6 +2151,295 @@ function getPlots(r){
 const PLOT_COLORS = ['#2E86C1','#C0392B','#27AE60','#8E44AD','#D68910','#16A085','#B03A2E','#2471A3'];
 function colorForPlot(idx){ return PLOT_COLORS[idx % PLOT_COLORS.length]; }
 
+/* ---------------- نمایشِ تمام‌صفحهٔ یه پلاک (چهارگوش/چندضلعی) با متراژ روی نقشه — با قابلیتِ ویرایش ---------------- */
+// وقتی کاربر می‌خواد کلِ پلاک (همهٔ نقاط + خطوطِ چندضلعی + طولِ هر ضلع) رو بزرگ و تمام‌صفحه ببینه،
+// هم بتونه روی برچسبِ هر ضلع بزنه و عددش رو دستی وارد کنه، هم بتونه نقطه‌ای که اشتباهه رو با کشیدن یا با
+// دستهٔ چهارفلش (مثلِ همون نقطهٔ در حالِ ثبت) ریزتنظیم کنه
+let detailPlotMapInstance = null;
+let detailPlotLayers = {};
+let detailPlotCurrentLayerKey = 'google';
+let detailPlotMarkers = [];      // مارکرهای نقاط، هم‌ترازِ با plot.points
+let detailPlotEdgeMarkers = [];  // مارکرهای برچسبِ طولِ هر ضلع
+let detailPlotPolygon = null;    // چندضلعیِ رسم‌شده (اگه ۳ نقطه یا بیشتر باشه)
+let detailPlotContext = null;    // { recordId, plotIndex }
+
+function zoomDetailPlotMap(delta){
+  if(detailPlotMapInstance) detailPlotMapInstance.setZoom(detailPlotMapInstance.getZoom() + delta);
+}
+function switchDetailPlotLayer(key){
+  if(!detailPlotMapInstance || !detailPlotLayers[key]) return;
+  const cur = detailPlotLayers[detailPlotCurrentLayerKey];
+  if(cur) detailPlotMapInstance.removeLayer(cur);
+  detailPlotMapInstance.addLayer(detailPlotLayers[key]);
+  detailPlotCurrentLayerKey = key;
+}
+// بازکردنِ نمایشِ تمام‌صفحهٔ یه پلاکِ خاص — جایگزینِ مودالِ فعلی می‌شه (با دکمهٔ برگشت می‌شه به جزئیات برگشت)
+function openPlotFullscreenMap(recordId, plotIndex){
+  state.modal = { mode:'plotMap', id: recordId, plotIndex, selectedPointIndex: null };
+  renderModal();
+}
+function closePlotFullscreenMap(recordId){
+  state.modal = { mode:'view', id: recordId };
+  renderModal();
+}
+
+// آیکونِ شمارهٔ یه نقطه رو می‌سازه — نقطهٔ انتخاب‌شده بزرگ‌تر و با حاشیهٔ طلایی مشخص می‌شه
+function plotPointDivIcon(color, i, selected){
+  const size = selected ? 32 : 28;
+  const border = selected ? '3px solid #F2B705' : '2px solid #fff';
+  return L.divIcon({
+    className: 'loc-numbered-marker',
+    html: `<div style="background:${color};color:#fff;width:${size}px;height:${size}px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:bold;border:${border};box-shadow:0 1px 4px rgba(0,0,0,.4);">${i+1}</div>`,
+    iconSize: [size,size], iconAnchor: [size/2,size/2]
+  });
+}
+// انتخاب/لغوِ انتخابِ یه نقطه با زدن رویش — بعد از انتخاب، دستهٔ چهارفلش برای ریزتنظیمِ همون نقطه ظاهر می‌شه
+function selectPlotPoint(i){
+  if(!state.modal || state.modal.mode !== 'plotMap') return;
+  state.modal.selectedPointIndex = (state.modal.selectedPointIndex === i) ? null : i;
+  updatePlotPointSelectionUI();
+}
+function deselectPlotPoint(){
+  if(!state.modal || state.modal.mode !== 'plotMap') return;
+  state.modal.selectedPointIndex = null;
+  updatePlotPointSelectionUI();
+}
+// بعد از تغییرِ انتخاب، فقط ظاهرِ مارکرها و نمایشِ دستهٔ فلش رو به‌روز می‌کنه — بدون بازسازیِ کاملِ نقشه (که باعثِ پرشِ زوم می‌شد)
+function updatePlotPointSelectionUI(){
+  if(!detailPlotContext) return;
+  const color = colorForPlot(detailPlotContext.plotIndex);
+  detailPlotMarkers.forEach((m, i) => {
+    m.setIcon(plotPointDivIcon(color, i, state.modal.selectedPointIndex === i));
+  });
+  const wrap = document.getElementById('plot-nudge-pad-wrap');
+  const hint = document.getElementById('plot-nudge-hint');
+  const label = document.getElementById('plot-nudge-selected-label');
+  const isSelected = state.modal.selectedPointIndex != null;
+  if(wrap) wrap.style.display = isSelected ? 'block' : 'none';
+  if(hint) hint.style.display = isSelected ? 'none' : 'block';
+  if(label && isSelected) label.textContent = `📍 نقطهٔ ${toFaDigits(state.modal.selectedPointIndex+1)} انتخاب شده`;
+}
+// نقشه رو دقیقاً روی نقطهٔ انتخاب‌شده وسط‌چین می‌کنه — برای وقتی که بعد از چند بار زوم/جابجایی، نقطه از دید خارج شده
+function centerOnSelectedPlotPoint(){
+  if(!detailPlotMapInstance || state.modal.selectedPointIndex == null) return;
+  const m = detailPlotMarkers[state.modal.selectedPointIndex];
+  if(m) detailPlotMapInstance.setView(m.getLatLng(), Math.max(detailPlotMapInstance.getZoom(), 18));
+}
+// جابجاکردنِ یه نقطهٔ مشخص (چه با کشیدنِ مارکر، چه با دستهٔ فلش) — روی خودِ داده ذخیره می‌شه و بعد فقط
+// ژئومتریِ نقشه (چندضلعی + برچسبِ اضلاع) به‌روز می‌شه، بدون بازسازیِ کاملِ نقشه، تا زوم/موقعیتِ فعلی حفظ بشه
+function commitPointMove(recordId, plotIndex, pointIndex, lat, lng){
+  state.records = state.records.map(x => {
+    if(x.id !== recordId) return x;
+    const plots = getPlots(x).map((p,i) => {
+      if(i !== plotIndex) return p;
+      const points = p.points.slice();
+      points[pointIndex] = { lat, lng };
+      return {...p, points};
+    });
+    return {...x, plots};
+  });
+  saveRecords(state.records, true);
+  refreshDetailPlotGeometry();
+  if(state.activeTab === 'lands') renderLands();
+}
+// بعد از جابجاشدنِ یه نقطه، چندضلعی و برچسبِ طولِ اضلاع رو با موقعیتِ جدید به‌روز می‌کنه (بدونِ ری‌ست کردنِ زوم/نقشه)
+function refreshDetailPlotGeometry(){
+  if(!detailPlotMapInstance || !detailPlotContext) return;
+  const { recordId, plotIndex } = detailPlotContext;
+  const rec = state.records.find(x => x.id === recordId);
+  const plot = rec ? getPlots(rec)[plotIndex] : null;
+  if(!plot) return;
+  const points = plot.points || [];
+  const color = colorForPlot(plotIndex);
+
+  if(detailPlotPolygon && points.length >= 3){
+    detailPlotPolygon.setLatLngs(points.map(p => [p.lat, p.lng]));
+  }
+
+  const n = points.length;
+  const edgeCount = points.length >= 3 ? n : Math.max(0, n - 1);
+  const edgeLens = effectiveEdgeLengths(plot);
+  const overrides = Array.isArray(plot.manualEdgeLengths) ? plot.manualEdgeLengths : [];
+  for(let i = 0; i < edgeCount; i++){
+    const a = points[i];
+    const b = points[(i+1) % n];
+    const midLat = (a.lat + b.lat) / 2;
+    const midLng = (a.lng + b.lng) / 2;
+    const meters = edgeLens[i] != null ? edgeLens[i] : distanceMeters(a, b);
+    const angle = edgeLabelAngleDeg(a, b);
+    const isManual = overrides[i] != null && !isNaN(overrides[i]);
+    const marker = detailPlotEdgeMarkers[i];
+    if(!marker) continue;
+    marker.setLatLng([midLat, midLng]);
+    marker.setIcon(L.divIcon({
+      className: 'edge-length-label',
+      html: `<div onclick="event.stopPropagation(); editEdgeLengthPrompt('${recordId}', ${plotIndex}, ${i});" style="cursor:pointer;background:${isManual ? '#FFF3C4' : '#fff'};color:${color};border:1.5px solid ${color};border-radius:6px;padding:3px 8px;font-size:13px;font-weight:700;white-space:nowrap;box-shadow:0 1px 3px rgba(0,0,0,.3);transform:rotate(${angle}deg);">${isManual ? '✏️ ' : ''}${meters.toLocaleString('fa-IR',{maximumFractionDigits:1})} متر</div>`,
+      iconSize: [80,26], iconAnchor: [40,13]
+    }));
+  }
+}
+// دستهٔ چهارفلش — نقطهٔ انتخاب‌شده رو به‌اندازهٔ گامِ انتخابی (از ۱ سانتی‌متر تا ۵ متر) جابجا می‌کنه
+function nudgeSelectedPlotPoint(direction){
+  if(!detailPlotContext || state.modal.selectedPointIndex == null) return;
+  const idx = state.modal.selectedPointIndex;
+  const marker = detailPlotMarkers[idx];
+  if(!marker) return;
+  const pos = marker.getLatLng();
+  let lat = pos.lat, lng = pos.lng;
+  const stepEl = document.getElementById('plot-nudge-step');
+  const stepMeters = parseFloat(stepEl ? stepEl.value : '0.5') || 0.5;
+  const metersPerDegLat = 111320;
+  const metersPerDegLng = 111320 * Math.cos(lat * Math.PI/180);
+  const dLat = stepMeters / metersPerDegLat;
+  const dLng = stepMeters / Math.max(metersPerDegLng, 1);
+  if(direction === 'up') lat += dLat;
+  if(direction === 'down') lat -= dLat;
+  if(direction === 'right') lng += dLng; // شرق
+  if(direction === 'left') lng -= dLng; // غرب
+  lat = parseFloat(lat.toFixed(8));
+  lng = parseFloat(lng.toFixed(8));
+  marker.setLatLng([lat, lng]);
+  commitPointMove(detailPlotContext.recordId, detailPlotContext.plotIndex, idx, lat, lng);
+}
+
+function renderPlotMapModal(root){
+  const recordId = state.modal.id;
+  const plotIndex = state.modal.plotIndex;
+  if(state.modal.selectedPointIndex === undefined) state.modal.selectedPointIndex = null;
+  const r = state.records.find(x => x.id === recordId);
+  const plot = r ? getPlots(r)[plotIndex] : null;
+  if(!r || !plot){
+    root.innerHTML = '';
+    state.modal = null;
+    return;
+  }
+  const isSelected = state.modal.selectedPointIndex != null;
+  root.innerHTML = `
+    <div class="modal-overlay" style="align-items:stretch; padding:0;">
+      <div class="modal-card" style="max-width:100%; width:100%; height:100vh; max-height:100vh; border-radius:0; padding:0; display:flex; flex-direction:column;">
+        <div style="display:flex; align-items:center; justify-content:space-between; padding:12px 14px; border-bottom:1px solid var(--paper-border); flex-shrink:0;">
+          <button class="btn btn-ghost" style="padding:7px 12px;" onclick="closePlotFullscreenMap('${recordId}')">‹ برگشت</button>
+          <b style="font-size:13px; color:${colorForPlot(plotIndex)};">🏷️ ${escapeHtml(r.owner)} — پلاک ${toFaDigits(plotIndex+1)}</b>
+          <span style="width:60px;"></span>
+        </div>
+        <div class="map-toolbar" style="margin:8px 14px 0; flex-shrink:0;">
+          <button type="button" class="map-zoom-btn" onclick="zoomDetailPlotMap(-1)">−</button>
+          <button type="button" class="map-zoom-btn" onclick="zoomDetailPlotMap(1)">+</button>
+          <select class="map-layer-select" onchange="switchDetailPlotLayer(this.value)">
+            <option value="google" selected>🛰️ ماهواره (گوگل - وضوح بالاتر)</option>
+            <option value="esri">🛰️ ماهواره (Esri)</option>
+            <option value="street">🗺️ نقشه خیابانی</option>
+          </select>
+        </div>
+        <div id="detail-plot-map-${plotIndex}" style="flex:1; width:100%; margin-top:8px;"></div>
+        <div id="plot-nudge-hint" class="loc-preview-hint" style="margin:8px 14px; flex-shrink:0; ${isSelected ? 'display:none;' : ''}">📏 برای ویرایشِ طولِ یک ضلع، روی برچسبِ عددش بزن. 📍 برای تصحیحِ یک نقطه، رویش بزن تا انتخاب بشه (بعد با فلش‌ها ریزتنظیمش کن)، یا مستقیم با انگشت بکِشش.</div>
+        <div id="plot-nudge-pad-wrap" class="nudge-pad-wrap" style="margin:4px 14px 10px; flex-shrink:0; ${isSelected ? '' : 'display:none;'}">
+          <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;justify-content:center;flex-wrap:wrap;">
+            <span id="plot-nudge-selected-label" style="font-size:12px;color:var(--sea);font-weight:700;">${isSelected ? `📍 نقطهٔ ${toFaDigits(state.modal.selectedPointIndex+1)} انتخاب شده` : ''}</span>
+            <span style="font-size:11px;color:var(--ink-soft);">گام:</span>
+            <select class="edit-input" id="plot-nudge-step" style="width:auto;padding:4px 8px;font-size:12px;">
+              <option value="0.01">۱ سانتی‌متر</option>
+              <option value="0.1">۱۰ سانتی‌متر</option>
+              <option value="0.5" selected>نیم متر</option>
+              <option value="1">۱ متر</option>
+              <option value="5">۵ متر</option>
+            </select>
+            <button type="button" class="btn btn-ghost" style="padding:4px 10px;font-size:11px;" onclick="deselectPlotPoint()">پایانِ ویرایشِ نقطه ✕</button>
+          </div>
+          <div class="nudge-pad">
+            <div></div>
+            <button type="button" class="nudge-btn" onclick="nudgeSelectedPlotPoint('up')">▲</button>
+            <div></div>
+            <button type="button" class="nudge-btn" onclick="nudgeSelectedPlotPoint('left')">◀</button>
+            <button type="button" class="nudge-btn nudge-center" onclick="centerOnSelectedPlotPoint()">＋</button>
+            <button type="button" class="nudge-btn" onclick="nudgeSelectedPlotPoint('right')">▶</button>
+            <div></div>
+            <button type="button" class="nudge-btn" onclick="nudgeSelectedPlotPoint('down')">▼</button>
+            <div></div>
+          </div>
+        </div>
+      </div>
+    </div>`;
+  initDetailPlotMap(r, plot, plotIndex);
+}
+function initDetailPlotMap(r, plot, pIdx){
+  whenLeafletReady(() => initDetailPlotMapNow(r, plot, pIdx));
+}
+function initDetailPlotMapNow(r, plot, pIdx){
+  const mapEl = document.getElementById(`detail-plot-map-${pIdx}`);
+  if(!mapEl) return;
+  if(detailPlotMapInstance){ detailPlotMapInstance.remove(); detailPlotMapInstance = null; }
+  detailPlotMarkers = [];
+  detailPlotEdgeMarkers = [];
+  detailPlotPolygon = null;
+  detailPlotContext = { recordId: r.id, plotIndex: pIdx };
+
+  const points = plot.points || [];
+  const color = colorForPlot(pIdx);
+  const startLat = points.length ? points[0].lat : 35.7;
+  const startLng = points.length ? points[0].lng : 51.4;
+
+  detailPlotMapInstance = L.map(`detail-plot-map-${pIdx}`, { zoomControl: false }).setView([startLat, startLng], points.length ? 17 : 5);
+  const streetLayer = L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+    attribution: '© OpenStreetMap contributors © CARTO', subdomains: 'abcd', maxZoom: 20,
+  });
+  const satLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+    attribution: 'Esri World Imagery', maxZoom: 20,
+  });
+  const googleSatLayer = L.tileLayer('https://mt{s}.google.com/vt/lyrs=s&x={x}&y={y}&z={z}', {
+    attribution: '© Google', subdomains: ['0','1','2','3'], maxZoom: 21,
+  }).addTo(detailPlotMapInstance);
+  detailPlotLayers = { street: streetLayer, esri: satLayer, google: googleSatLayer };
+  detailPlotCurrentLayerKey = 'google';
+
+  const markers = [];
+  // نقاط، هم قابلِ کشیدن‌ان (drag) هم با زدنِ رویشون انتخاب می‌شن تا دستهٔ فلش براشون فعال بشه
+  points.forEach((p, i) => {
+    const selected = state.modal.selectedPointIndex === i;
+    const m = L.marker([p.lat, p.lng], { icon: plotPointDivIcon(color, i, selected), draggable: true }).addTo(detailPlotMapInstance);
+    m.on('click', () => selectPlotPoint(i));
+    m.on('dragend', () => {
+      const pos = m.getLatLng();
+      commitPointMove(r.id, pIdx, i, pos.lat, pos.lng);
+    });
+    markers.push(m);
+  });
+  detailPlotMarkers = markers;
+  if(points.length >= 3){
+    detailPlotPolygon = L.polygon(points.map(p => [p.lat, p.lng]), { color, weight: 2, fillColor: color, fillOpacity: 0.18 })
+      .addTo(detailPlotMapInstance)
+      .bindPopup(`📐 ${formatArea(plot.manualArea != null ? plot.manualArea : computePolygonAreaSqm(points))}`);
+  }
+  // وسط هر ضلع، طولش رو به متر می‌نویسیم — قابلِ کلیکه، با زدنش می‌شه عددِ دقیق‌تر (مثلاً از نوارِ متر) تایپ کرد
+  if(points.length >= 2){
+    const n = points.length;
+    const edgeCount = points.length >= 3 ? n : n - 1;
+    const edgeLens = effectiveEdgeLengths(plot);
+    const overrides = Array.isArray(plot.manualEdgeLengths) ? plot.manualEdgeLengths : [];
+    for(let i = 0; i < edgeCount; i++){
+      const a = points[i];
+      const b = points[(i+1) % n];
+      const midLat = (a.lat + b.lat) / 2;
+      const midLng = (a.lng + b.lng) / 2;
+      const meters = edgeLens[i] != null ? edgeLens[i] : distanceMeters(a, b);
+      const angle = edgeLabelAngleDeg(a, b);
+      const isManual = overrides[i] != null && !isNaN(overrides[i]);
+      const edgeLabelIcon = L.divIcon({
+        className: 'edge-length-label',
+        html: `<div onclick="event.stopPropagation(); editEdgeLengthPrompt('${r.id}', ${pIdx}, ${i});" style="cursor:pointer;background:${isManual ? '#FFF3C4' : '#fff'};color:${color};border:1.5px solid ${color};border-radius:6px;padding:3px 8px;font-size:13px;font-weight:700;white-space:nowrap;box-shadow:0 1px 3px rgba(0,0,0,.3);transform:rotate(${angle}deg);">${isManual ? '✏️ ' : ''}${meters.toLocaleString('fa-IR',{maximumFractionDigits:1})} متر</div>`,
+        iconSize: [80,26], iconAnchor: [40,13]
+      });
+      const em = L.marker([midLat, midLng], { icon: edgeLabelIcon, interactive: true }).addTo(detailPlotMapInstance);
+      detailPlotEdgeMarkers.push(em);
+    }
+  }
+  if(markers.length > 1){
+    const group = L.featureGroup(markers);
+    detailPlotMapInstance.fitBounds(group.getBounds().pad(0.2));
+  }
+  setTimeout(() => { if(detailPlotMapInstance) detailPlotMapInstance.invalidateSize(); }, 250);
+}
+
 // لیست تقسیمات ارث/انتقال سهم یه مالک رو برمی‌گردونه — هر تقسیم: {id, name, amount, note}
 function getShares(r){
   return Array.isArray(r.shares) ? r.shares : [];
@@ -2080,6 +2504,86 @@ function plotEdgeLengths(points){
   return edges;
 }
 
+// مثل plotEdgeLengths، ولی اگه برای یه ضلع مقدارِ دستی (اندازه‌گیری‌شده با نوارِ متر) ثبت شده باشه،
+// همون مقدارِ دستی رو به‌جای محاسبهٔ خودکارِ GPS برمی‌گردونه — چون نوارِ متر معمولاً دقیق‌تره
+function effectiveEdgeLengths(plot){
+  const computed = plotEdgeLengths(plot ? plot.points : []);
+  const overrides = (plot && Array.isArray(plot.manualEdgeLengths)) ? plot.manualEdgeLengths : [];
+  return computed.map((m, i) => {
+    const ov = overrides[i];
+    return (ov != null && !isNaN(ov)) ? ov : m;
+  });
+}
+
+// عددهای فارسی/عربی و جداکنندهٔ اعشاریِ فارسی (٫) رو به فرمتِ استانداردِ قابل‌ِparseFloat تبدیل می‌کنه —
+// چون کاربر ممکنه با کیبورد فارسی عدد رو تایپ کنه (مثلاً «۱۰۷٫۳»)
+function parsePersianNumber(str){
+  if(str == null) return NaN;
+  let s = String(str).trim();
+  s = s.replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d));
+  s = s.replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d));
+  s = s.replace(/[٫،,]/g, '.');
+  return parseFloat(s);
+}
+
+// با زدن روی خودِ برچسبِ طولِ یه ضلع (روی نقشه)، می‌شه مستقیماً یه عددِ دقیق‌تر (مثلاً از نوارِ متر) براش
+// تایپ کرد — خالی گذاشتنِ کادر یعنی برگشت به محاسبهٔ خودکار از روی GPS
+function editEdgeLengthPrompt(recordId, plotIndex, edgeIndex){
+  const rec = state.records.find(x => x.id === recordId);
+  const plot = rec ? getPlots(rec)[plotIndex] : null;
+  if(!plot) return;
+  const computed = plotEdgeLengths(plot.points);
+  const overrides = Array.isArray(plot.manualEdgeLengths) ? plot.manualEdgeLengths : [];
+  const hasOverride = overrides[edgeIndex] != null && !isNaN(overrides[edgeIndex]);
+  // اگه از قبل مقدارِ دستی داره، اول می‌پرسیم می‌خوای برگردونی به خودکار یا یه عددِ جدید بدی —
+  // این‌جوری لازم نیست خودت متنِ پرشده رو پاک کنی تا برگرده به حالتِ خودکار
+  if(hasOverride){
+    const goAuto = confirm(`این ضلع الان روی مقدارِ دستیِ ${overrides[edgeIndex].toLocaleString('fa-IR',{maximumFractionDigits:1})} متر تنظیم شده.\n\nOK بزن تا برگرده به محاسبهٔ خودکارِ GPS.\nCancel بزن تا یه عددِ دستیِ جدید وارد کنی.`);
+    if(goAuto){
+      revertEdgeLengthToAuto(recordId, plotIndex, edgeIndex);
+      return;
+    }
+  }
+  const currentVal = hasOverride ? overrides[edgeIndex] : computed[edgeIndex];
+  const input = prompt('طولِ این ضلع رو به متر وارد کن (مثلاً 107.3):', currentVal != null ? currentVal.toFixed(1) : '');
+  if(input === null) return; // انصراف
+  const trimmed = input.trim();
+  const newOverrides = overrides.slice();
+  if(trimmed === ''){
+    newOverrides[edgeIndex] = null; // برگشت به محاسبهٔ خودکار
+  } else {
+    const val = parsePersianNumber(trimmed);
+    if(isNaN(val) || val <= 0){ alert('عددِ واردشده معتبر نیست.'); return; }
+    newOverrides[edgeIndex] = val;
+  }
+  applyEdgeLengthOverrides(recordId, plotIndex, newOverrides);
+}
+// مستقیم و بدون هیچ سؤالی، طولِ دستیِ یه ضلعِ خاص رو پاک می‌کنه تا دوباره از GPS محاسبه بشه
+function revertEdgeLengthToAuto(recordId, plotIndex, edgeIndex){
+  const rec = state.records.find(x => x.id === recordId);
+  const plot = rec ? getPlots(rec)[plotIndex] : null;
+  if(!plot) return;
+  const overrides = Array.isArray(plot.manualEdgeLengths) ? plot.manualEdgeLengths.slice() : [];
+  overrides[edgeIndex] = null;
+  applyEdgeLengthOverrides(recordId, plotIndex, overrides);
+}
+// تغییرِ آرایهٔ طول‌های دستیِ اضلاعِ یه پلاک رو ذخیره می‌کنه — اگه همون لحظه نقشهٔ تمام‌صفحهٔ همین پلاک باز
+// باشه، فقط ژئومتری (بدونِ ریست زوم) به‌روز می‌شه؛ وگرنه کلِ مودال دوباره رندر می‌شه
+function applyEdgeLengthOverrides(recordId, plotIndex, manualEdgeLengths){
+  state.records = state.records.map(x => {
+    if(x.id !== recordId) return x;
+    const plots = getPlots(x).map((p,i) => i===plotIndex ? {...p, manualEdgeLengths} : p);
+    return {...x, plots};
+  });
+  saveRecords(state.records);
+  if(state.modal && state.modal.mode === 'plotMap' && detailPlotContext && detailPlotContext.recordId === recordId && detailPlotContext.plotIndex === plotIndex){
+    refreshDetailPlotGeometry();
+  } else {
+    renderModal();
+  }
+  if(state.activeTab === 'lands') renderLands();
+}
+
 // عدد مساحت رو به یه متن خوانا (متر مربع یا هکتار) تبدیل می‌کنه
 function formatArea(sqm){
   if(sqm >= 10000){
@@ -2113,19 +2617,22 @@ function initLocPreviewMapNow(r){
   if(locPreviewMapInstance){ locPreviewMapInstance.remove(); locPreviewMapInstance = null; }
   locPendingMarker = null;
 
-  locPreviewMapInstance = L.map('locPreviewMap').setView([startLat, startLng], hasLoc ? 16 : 5);
+  // دیگه هیچ کنترل زوم/لایه‌ای روی خودِ نقشه نیست — همه‌شون از دکمه‌ها و منوی بیرونِ نقشه (نوار بالای نقشه) کنترل می‌شن
+  locPreviewMapInstance = L.map('locPreviewMap', { zoomControl: false }).setView([startLat, startLng], hasLoc ? 16 : 5);
   const streetLayer = L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
     attribution: '© OpenStreetMap contributors © CARTO', subdomains: 'abcd', maxZoom: 20,
-  }).addTo(locPreviewMapInstance);
+  });
   // نمای ماهواره‌ای برای وقتی که می‌خوای دقیق‌تر ببینی زمین/ساختمون کجاست (چون نقشه‌ی خیابونی معمولاً پلاک نداره)
   const satLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
     attribution: 'Esri World Imagery', maxZoom: 20,
   });
   // نمای ماهواره‌ای گوگل — معمولاً برای مناطق ایران وضوح بهتری داره؛ آدرس‌دهی داخلی/غیررسمی گوگله، ممکنه همیشه در دسترس نباشه
+  // این لایه پیش‌فرضه (روی نقشه اضافه می‌شه)، نه نقشهٔ خیابونی
   const googleSatLayer = L.tileLayer('https://mt{s}.google.com/vt/lyrs=s&x={x}&y={y}&z={z}', {
     attribution: '© Google', subdomains: ['0','1','2','3'], maxZoom: 21,
-  });
-  L.control.layers({ '🗺️ نقشه خیابانی': streetLayer, '🛰️ ماهواره (Esri)': satLayer, '🛰️ ماهواره (گوگل - وضوح بالاتر)': googleSatLayer }, null, { position: 'topleft', collapsed: true }).addTo(locPreviewMapInstance);
+  }).addTo(locPreviewMapInstance);
+  locPreviewLayers = { street: streetLayer, esri: satLayer, google: googleSatLayer };
+  locPreviewCurrentLayerKey = 'google';
 
   const allMarkers = [];
   // هر پلاک با رنگ مخصوص خودش رسم می‌شه تا زمین‌های جدای یه مالک روی نقشه با هم قاطی نشن
@@ -2148,23 +2655,27 @@ function initLocPreviewMapNow(r){
       }).addTo(locPreviewMapInstance);
       polygon.bindPopup(`پلاک ${toFaDigits(pIdx+1)} — 📐 ${formatArea(plot.manualArea != null ? plot.manualArea : computePolygonAreaSqm(plot.points))}`);
     }
-    // وسط هر ضلع، طولش رو به متر می‌نویسیم
+    // وسط هر ضلع، طولش رو به متر می‌نویسیم (اگه مقدارِ دستی برای این ضلع ثبت شده، همون نشون داده می‌شه)
+    // این برچسب‌ها قابل‌کلیک‌ان — با زدنِ روی خودِ عدد، می‌شه مستقیماً یه مقدارِ دقیق‌تر (مثلاً از نوارِ متر) براش تایپ کرد
     if(plot.points.length >= 2){
       const n = plot.points.length;
       const edgeCount = plot.points.length >= 3 ? n : n - 1;
+      const edgeLens = effectiveEdgeLengths(plot);
+      const isManualOverride = Array.isArray(plot.manualEdgeLengths) ? plot.manualEdgeLengths : [];
       for(let i = 0; i < edgeCount; i++){
         const a = plot.points[i];
         const b = plot.points[(i+1) % n];
         const midLat = (a.lat + b.lat) / 2;
         const midLng = (a.lng + b.lng) / 2;
-        const meters = distanceMeters(a, b);
+        const meters = edgeLens[i] != null ? edgeLens[i] : distanceMeters(a, b);
         const angle = edgeLabelAngleDeg(a, b);
+        const isManual = isManualOverride[i] != null && !isNaN(isManualOverride[i]);
         const edgeLabelIcon = L.divIcon({
           className: 'edge-length-label',
-          html: `<div style="background:#fff;color:${color};border:1px solid ${color};border-radius:6px;padding:2px 6px;font-size:12px;font-weight:700;white-space:nowrap;box-shadow:0 1px 3px rgba(0,0,0,.3);transform:rotate(${angle}deg);">${meters.toLocaleString('fa-IR',{maximumFractionDigits:1})} متر</div>`,
-          iconSize: [60,22], iconAnchor: [30,11]
+          html: `<div onclick="event.stopPropagation(); editEdgeLengthPrompt('${r.id}', ${pIdx}, ${i});" style="cursor:pointer;background:${isManual ? '#FFF3C4' : '#fff'};color:${color};border:1.5px solid ${color};border-radius:6px;padding:2px 7px;font-size:12px;font-weight:700;white-space:nowrap;box-shadow:0 1px 3px rgba(0,0,0,.3);transform:rotate(${angle}deg);">${isManual ? '✏️ ' : ''}${meters.toLocaleString('fa-IR',{maximumFractionDigits:1})} متر</div>`,
+          iconSize: [70,22], iconAnchor: [35,11]
         });
-        L.marker([midLat, midLng], { icon: edgeLabelIcon, interactive: false }).addTo(locPreviewMapInstance);
+        L.marker([midLat, midLng], { icon: edgeLabelIcon, interactive: true }).addTo(locPreviewMapInstance);
       }
     }
   });
@@ -2297,17 +2808,31 @@ function addManualLocationPoint(id){
   addPointToPlot(id, activePlotIndex, lat, lng);
 }
 
-// مساحت دستی و پلاک/توضیح مرز یه پلاک مشخص رو ذخیره می‌کنه
+// مساحت دستی، طولِ دستیِ اضلاع و پلاک/توضیح مرز یه پلاک مشخص رو ذخیره می‌کنه
 function savePlotInfo(id, plotIndex){
   const areaEl = document.getElementById(`plot-area-${plotIndex}`);
   const plaqueEl = document.getElementById(`plot-plaque-${plotIndex}`);
   const rawArea = areaEl ? areaEl.value.trim() : '';
   const manualArea = rawArea === '' ? null : parseFloat(rawArea);
   const plaqueNote = plaqueEl ? plaqueEl.value.trim() : '';
+
+  // مقادیرِ دستیِ طولِ اضلاع رو از فیلدهای «edge-len-…» می‌خونیم — اگه خالی بذاره، یعنی همون محاسبهٔ خودکارِ GPS باشه
+  const rec = state.records.find(x => x.id === id);
+  const targetPlot = rec ? getPlots(rec)[plotIndex] : null;
+  const n = targetPlot ? targetPlot.points.length : 0;
+  const edgeCount = n >= 3 ? n : Math.max(0, n - 1);
+  const manualEdgeLengths = [];
+  for(let i = 0; i < edgeCount; i++){
+    const edgeEl = document.getElementById(`edge-len-${plotIndex}-${i}`);
+    const raw = edgeEl ? edgeEl.value.trim() : '';
+    const val = raw === '' ? NaN : parseFloat(raw);
+    manualEdgeLengths[i] = (raw === '' || isNaN(val)) ? null : val;
+  }
+
   state.records = state.records.map(x => {
     if(x.id !== id) return x;
     const plots = getPlots(x).map((plot, i) => i === plotIndex
-      ? {...plot, manualArea: (manualArea==null || isNaN(manualArea)) ? null : manualArea, plaqueNote}
+      ? {...plot, manualArea: (manualArea==null || isNaN(manualArea)) ? null : manualArea, plaqueNote, manualEdgeLengths}
       : plot);
     return {...x, plots};
   });
@@ -2953,6 +3478,98 @@ function savePersonPhone(name, phone){
 function openPersonPayments(name){
   state.modal = { mode:'personPayments', name };
   renderModal();
+}
+
+/* ---------------- مالکانِ برتر (با احتسابِ تقسیمِ ارث) ---------------- */
+// هر سهمِ ارثیِ ثبت‌شده برای وارث حساب می‌شه، و باقی‌ماندهٔ تقسیم‌نشدهٔ هر ردیف برای خودِ مالک. وقف‌ها و «زفرقندی‌ها» قابلِ حذف‌اند.
+function computeTopHolders(exWaqf, exZaf){
+  const map = {};
+  const add = (name, amount, r) => {
+    name = (name||'').trim();
+    if(!name || !(amount > 0.0001)) return;
+    if(exWaqf && name.includes('وقف')) return;
+    if(exZaf && name.includes('زفرقندی')) return;
+    const o = map[name] || (map[name] = { name, total:0, jooys:new Set(), fromShares:0 });
+    o.total += amount;
+    o.jooys.add(r.jooyIndex);
+    return o;
+  };
+  state.records.forEach(r => {
+    const amt = Number(r.amount)||0;
+    let allocated = 0;
+    getShares(r).forEach(sh => {
+      const a = Number(sh.amount)||0;
+      allocated += a;
+      if(sh.type === 'waqf' && exWaqf) return;
+      const o = add(sh.name, a, r);
+      if(o) o.fromShares += a;
+    });
+    add(r.owner, amt - allocated, r);
+  });
+  return Object.values(map).sort((a,b) => b.total - a.total || a.name.localeCompare(b.name,'fa'));
+}
+function startTopOwners(){
+  state.modal = { mode:'topOwners', n:10, exWaqf:true, exZaf:true };
+  renderModal();
+}
+function setTopOwnersOpt(key, val){
+  if(!state.modal || state.modal.mode !== 'topOwners') return;
+  state.modal[key] = val;
+  renderModal();
+}
+function topOwnersText(){
+  const m = state.modal;
+  const list = computeTopHolders(m.exWaqf, m.exZaf).slice(0, m.n);
+  return list.map((o,i) => `${toFaDigits(i+1)}. ${o.name} — ${toFaDigits(Math.round(o.total*100)/100)} سرجه`).join('\n');
+}
+function copyTopOwnersText(){
+  const txt = topOwnersText();
+  if(navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(txt).then(() => alert('لیست کپی شد.'), () => prompt('این متن رو کپی کن:', txt));
+  } else {
+    prompt('این متن رو کپی کن:', txt);
+  }
+}
+function renderTopOwnersModal(root){
+  const m = state.modal;
+  const all = computeTopHolders(m.exWaqf, m.exZaf);
+  const list = all.slice(0, m.n);
+  const cutoff = list.length ? list[list.length-1].total : 0;
+  const ties = all.slice(m.n).filter(o => Math.abs(o.total - cutoff) < 0.0001);
+  root.innerHTML = `
+    <div class="modal-overlay" onclick="if(event.target===this) closeModal()">
+      <div class="modal-card">
+        <button class="modal-close" onclick="closeModal()">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+        <span class="modal-jooy-tag">🏆 مالکانِ برتر</span>
+        <h2 class="modal-title">بیشترین سرجه (با احتسابِ تقسیمِ ارث)</h2>
+        <p class="loc-preview-hint" style="margin-bottom:10px;">سهمِ هر وارث جدا حساب می‌شه؛ باقی‌ماندهٔ تقسیم‌نشدهٔ هر ردیف برای خودِ مالک. اگه یه نفر تو چند ردیف سرجه داره، جمع می‌شه.</p>
+        <div class="edit-field">
+          <label>تعداد</label>
+          <select class="edit-input" onchange="setTopOwnersOpt('n', parseInt(this.value,10))">
+            ${[5,10,15,20,30].map(n => `<option value="${n}" ${m.n===n?'selected':''}>${toFaDigits(n)} نفر</option>`).join('')}
+          </select>
+        </div>
+        <label class="jooy-check-row" style="margin-bottom:6px;"><input type="checkbox" ${m.exWaqf?'checked':''} onchange="setTopOwnersOpt('exWaqf', this.checked)" /><span>حذفِ وقف‌ها</span></label>
+        <label class="jooy-check-row" style="margin-bottom:12px;"><input type="checkbox" ${m.exZaf?'checked':''} onchange="setTopOwnersOpt('exZaf', this.checked)" /><span>حذفِ «زفرقندی‌ها»</span></label>
+        <div class="sched-list" style="margin-bottom:10px;">
+          ${list.map((o,i) => `
+            <div class="sched-row">
+              <div class="sched-left">
+                <div class="sched-jooy"><span class="row-badge">${toFaDigits(i+1)}</span> ${escapeHtml(o.name)}</div>
+                <div class="sched-date">جوی ${[...o.jooys].map(j => escapeHtml(groupLabel(j))).join('، ')}${o.fromShares > 0 ? ` · 🧬 ${toFaDigits(Math.round(o.fromShares*100)/100)} سرجه از تقسیمِ ارث` : ''}</div>
+              </div>
+              <div class="sched-time">${toFaDigits(Math.round(o.total*100)/100)} سرجه</div>
+            </div>`).join('') || '<div class="payment-empty">موردی پیدا نشد.</div>'}
+        </div>
+        ${ties.length ? `<p class="loc-preview-hint" style="color:var(--clay);font-weight:700;">⚠️ ${toFaDigits(ties.length)} نفرِ دیگه هم با همین مقدار (${toFaDigits(Math.round(cutoff*100)/100)} سرجه) هستن: ${ties.map(o => escapeHtml(o.name)).join('، ')}</p>` : ''}
+        <div class="modal-actions">
+          <button class="btn btn-primary" onclick="copyTopOwnersText()">📋 کپیِ لیست</button>
+          <button class="btn btn-ghost" onclick="closeModal()">بستن</button>
+        </div>
+      </div>
+    </div>`;
 }
 
 function startCalculator(){
@@ -4935,6 +5552,21 @@ function setScheduleSubTab(tab){
 
 /* ---------------- Lands overview map ---------------- */
 let landsMapInstance = null;
+let landsLayers = {}; // { street, esri, google } — برای نوارِ کنترلِ بیرونِ نقشه
+let landsCurrentLayerKey = 'google';
+
+// دکمه‌های +/- بیرونِ نقشهٔ کلیِ تب زمین‌ها (نه شناور روی خودِ نقشه)
+function zoomLandsMap(delta){
+  if(landsMapInstance) landsMapInstance.setZoom(landsMapInstance.getZoom() + delta);
+}
+// منوی انتخابِ لایهٔ نقشه، بیرونِ نقشهٔ کلیِ تب زمین‌ها
+function switchLandsLayer(key){
+  if(!landsMapInstance || !landsLayers[key]) return;
+  const cur = landsLayers[landsCurrentLayerKey];
+  if(cur) landsMapInstance.removeLayer(cur);
+  landsMapInstance.addLayer(landsLayers[key]);
+  landsCurrentLayerKey = key;
+}
 
 // فیلتر نمایش تکی یه پلاک خاص روی نقشهٔ کلی تب زمین‌ها رو تنظیم می‌کنه (خالی یعنی نمایش همه)
 function setLandsFilter(key){
@@ -4972,6 +5604,15 @@ function renderLands(){
         }).join('')}
       </select>
     </div>` : ''}
+    <div class="map-toolbar">
+      <button type="button" class="map-zoom-btn" onclick="zoomLandsMap(-1)">−</button>
+      <button type="button" class="map-zoom-btn" onclick="zoomLandsMap(1)">+</button>
+      <select class="map-layer-select" id="landsmap-layer-select" onchange="switchLandsLayer(this.value)">
+        <option value="google" selected>🛰️ ماهواره (گوگل - وضوح بالاتر)</option>
+        <option value="esri">🛰️ ماهواره (Esri)</option>
+        <option value="street">🗺️ نقشه خیابانی</option>
+      </select>
+    </div>
     <div id="landsMap" class="lands-map"></div>
     <div class="sched-list" style="margin-top:16px;">
       ${plotRows.length === 0 ? '<div class="payment-empty">هنوز هیچ زمینی ثبت نشده است.</div>' : plotRows.map(({r, plot, pIdx}) => {
@@ -4980,8 +5621,9 @@ function renderLands(){
         const areaBadge = areaVal != null ? ` · 📐 ${formatArea(areaVal)}${plot.manualArea != null ? ' (دستی)' : ''}` : '';
         const plaqueBadge = plot.plaqueNote ? ` · 🏷️ ${escapeHtml(plot.plaqueNote)}` : '';
         const firstPoint = plot.points[0];
-        const edges = plotEdgeLengths(plot.points);
-        const edgesLine = edges.length ? `<div class="sched-date" style="margin-top:2px;">📏 اضلاع: ${edges.map(m => `${m.toLocaleString('fa-IR',{maximumFractionDigits:1})} متر`).join(' · ')}</div>` : '';
+        const edges = effectiveEdgeLengths(plot);
+        const hasManualEdge = Array.isArray(plot.manualEdgeLengths) && plot.manualEdgeLengths.some(v => v != null && !isNaN(v));
+        const edgesLine = edges.length ? `<div class="sched-date" style="margin-top:2px;">📏 اضلاع: ${edges.map(m => `${m.toLocaleString('fa-IR',{maximumFractionDigits:1})} متر`).join(' · ')}${hasManualEdge ? ' (بعضی دستی)' : ''}</div>` : '';
         return `
         <div class="sched-row" style="border-right:4px solid ${colorForPlot(pIdx)}; flex-wrap:wrap;">
           <div class="sched-left">
@@ -5010,17 +5652,20 @@ function renderLands(){
       landsMapInstance = null;
     }
 
-    landsMapInstance = L.map('landsMap');
+    // دیگه هیچ کنترل زوم/لایه‌ای روی خودِ نقشه نیست — همه‌شون از دکمه‌ها و منوی بیرونِ نقشه (نوار بالای نقشه) کنترل می‌شن
+    landsMapInstance = L.map('landsMap', { zoomControl: false });
     const landsStreetLayer = L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
       attribution: '© OpenStreetMap contributors © CARTO', subdomains: 'abcd', maxZoom: 20,
-    }).addTo(landsMapInstance);
+    });
     const landsSatLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
       attribution: 'Esri World Imagery', maxZoom: 20,
     });
+    // این لایه پیش‌فرضه (روی نقشه اضافه می‌شه)، نه نقشهٔ خیابونی
     const landsGoogleSatLayer = L.tileLayer('https://mt{s}.google.com/vt/lyrs=s&x={x}&y={y}&z={z}', {
       attribution: '© Google', subdomains: ['0','1','2','3'], maxZoom: 21,
-    });
-    L.control.layers({ '🗺️ نقشه خیابانی': landsStreetLayer, '🛰️ ماهواره (Esri)': landsSatLayer, '🛰️ ماهواره (گوگل - وضوح بالاتر)': landsGoogleSatLayer }, null, { position: 'topleft', collapsed: true }).addTo(landsMapInstance);
+    }).addTo(landsMapInstance);
+    landsLayers = { street: landsStreetLayer, esri: landsSatLayer, google: landsGoogleSatLayer };
+    landsCurrentLayerKey = 'google';
 
     const markers = [];
     // هر پلاک با یه رنگ ثابت مخصوص خودش (بر اساس شمارهٔ پلاک آن مالک) رسم می‌شه — پلاک‌های جدای یه مالک با هم قاطی نمی‌شن
@@ -5057,16 +5702,17 @@ function renderLands(){
         }).addTo(landsMapInstance).bindPopup(label);
       }
 
-      // وسط هر ضلع، طولش رو به متر می‌نویسیم (برای دیدن سریع اندازهٔ هر ضلع روی نقشه)
+      // وسط هر ضلع، طولش رو به متر می‌نویسیم (برای دیدن سریع اندازهٔ هر ضلع روی نقشه) — اگه مقدارِ دستی ثبت شده، همون نشون داده می‌شه
       if(plot.points.length >= 2){
         const n = plot.points.length;
         const edgeCount = plot.points.length >= 3 ? n : n - 1;
+        const edgeLens = effectiveEdgeLengths(plot);
         for(let i = 0; i < edgeCount; i++){
           const a = plot.points[i];
           const b = plot.points[(i+1) % n];
           const midLat = (a.lat + b.lat) / 2;
           const midLng = (a.lng + b.lng) / 2;
-          const meters = distanceMeters(a, b);
+          const meters = edgeLens[i] != null ? edgeLens[i] : distanceMeters(a, b);
           const angle = edgeLabelAngleDeg(a, b);
           const edgeLabelIcon = L.divIcon({
             className: 'edge-length-label',
@@ -5090,6 +5736,555 @@ function renderLands(){
   });
 }
 
+/* ---------------- جوی‌بندی (پی‌ریزیِ گروه‌بندیِ جدیدِ مالکان بین جوی‌ها) ---------------- */
+// این تب برای وقتیه که کشاورزان تصمیم می‌گیرن جوی‌ها رو «از هم بندازن» — یعنی چند مالک/آبیار جابجا بشن،
+// یا کسی که چند جوی آب داره بخواد همه‌شو یه‌جا کنه. اینجا فقط یه «پی‌ریزی» (پیش‌نویس) ساخته می‌شه: خودِ
+// کاربر می‌گه فلانی رو کجا بذار، برنامه هم جمعِ سرجهٔ هر گروه رو نشون می‌ده و اگه از ۹۰ سرجه بیشتر بشه هشدار می‌ده.
+// این پیش‌نویس، خودِ جوی‌ها/رکوردهای واقعی رو تغییر نمی‌ده؛ فقط یه صفحهٔ برنامه‌ریزیه.
+const REALLOC_KEY = 'faran_realloc_plan_v1';
+const REALLOC_MAX_PER_GROUP = 90; // سقفِ سرجهٔ هر جوی؛ تا جایی که بشه نباید از این بیشتر بشه
+function loadReallocPlan(){
+  try{
+    const raw = localStorage.getItem(REALLOC_KEY);
+    if(raw){
+      const parsed = JSON.parse(raw);
+      if(parsed && Array.isArray(parsed.groups)) return parsed;
+    }
+  }catch(e){}
+  return { groups: [] };
+}
+function saveReallocPlan(plan){
+  try{ localStorage.setItem(REALLOC_KEY, JSON.stringify(plan)); }catch(e){}
+  csSetRemote('realloc_plan', plan);
+}
+let reallocPlan = loadReallocPlan(); // { groups: [{id, name, ownerNames:[...]}] }
+let reallocQuery = ''; // فیلترِ جستجو روی لیستِ مالکینِ هنوز تقسیم‌نشده
+let reallocOpenJooys = new Set(); // کدوم جوی‌ها تو ویرایشگرِ اسم‌ها بازن
+
+// «نسخهٔ کاری»: کپیِ مستقل از رکوردهای واقعی (reallocPlan.draftRows) — اسم‌ها رو اینجا می‌شه عوض کرد بدون اینکه
+// جوی‌های واقعی دست بخورن. اگه نسخهٔ کاری ساخته شده باشه، کلِ تبِ جوی‌بندی از روی اون کار می‌کنه.
+function reallocSourceRecords(){
+  return (reallocPlan.draftRows && reallocPlan.draftRows.length) ? reallocPlan.draftRows : state.records;
+}
+// «واحدِ جوی‌بندی»: اگه برای ردیف آبیار ثبت شده باشه، جوی‌بندی بر اساسِ آبیار انجام می‌شه (همهٔ ردیف‌های یک آبیار
+// با هم تو یه جوی می‌رن)؛ وگرنه خودِ مالک.
+function reallocUnitName(r){
+  const d = ((r.delegate !== undefined ? r.delegate : r.delegateName) || '').trim();
+  return d || (r.owner||'').trim();
+}
+function reallocRemapGroupNames(groups, oldUnit, newUnit, rowsAfter){
+  if(oldUnit === newUnit) return groups;
+  if(rowsAfter.some(r => reallocUnitName(r) === oldUnit)) return groups; // هنوز ردیفی با اون اسم مونده
+  return groups.map(g => {
+    if(!(g.ownerNames||[]).includes(oldUnit)) return g;
+    const names = g.ownerNames.map(n => n === oldUnit ? newUnit : n);
+    return {...g, ownerNames: names.filter((n,i) => names.indexOf(n) === i)};
+  });
+}
+function createReallocDraft(){
+  if(reallocPlan.draftRows && reallocPlan.draftRows.length){
+    if(!confirm('نسخهٔ کاریِ فعلی (با همهٔ تغییرِ اسم‌هایی که دادی) پاک بشه و دوباره از جوی‌های فعلی کپی گرفته بشه؟ گروه‌بندیِ پیش‌نویس هم پاک می‌شه.')) return;
+  }
+  const rows = state.records.map(r => ({ id:r.id, jooyIndex:r.jooyIndex, row:r.row, owner:r.owner, amount:r.amount, delegate:(r.delegateName||'').trim() }));
+  reallocPlan = { groups: [], draftRows: rows, lockedJooys: reallocPlan.lockedJooys || [], bundles: reallocPlan.bundles || [] };
+  saveReallocPlan(reallocPlan);
+  renderRealloc();
+}
+function deleteReallocDraft(){
+  if(!confirm('نسخهٔ کاری حذف بشه؟ (جوی‌های واقعی دست‌نخورده می‌مونن؛ گروه‌بندیِ پیش‌نویس هم پاک می‌شه)')) return;
+  reallocPlan = { groups: [] };
+  saveReallocPlan(reallocPlan);
+  renderRealloc();
+}
+function renameDraftRow(id, value){
+  const newName = (value||'').trim();
+  const rows = reallocPlan.draftRows || [];
+  const row = rows.find(r => r.id === id);
+  if(!row || !newName || newName === row.owner){ renderRealloc(); return; }
+  const oldUnit = reallocUnitName(row);
+  const newRows = rows.map(r => r.id === id ? {...r, owner:newName} : r);
+  const newUnit = reallocUnitName(newRows.find(r => r.id === id));
+  const groups = reallocRemapGroupNames(reallocPlan.groups, oldUnit, newUnit, newRows);
+  const bundles = reallocRemapBundleNames(reallocPlan.bundles, oldUnit, newUnit, newRows);
+  reallocPlan = { ...reallocPlan, groups, bundles, draftRows: newRows };
+  saveReallocPlan(reallocPlan);
+  renderRealloc();
+}
+// ثبتِ آبیار برای یه ردیف (و اگه همون مالک ردیف‌های دیگه‌ای هم داره، با تأیید برای همه‌شون)
+function setDraftRowDelegate(id, value){
+  const v = (value||'').trim();
+  const rows = reallocPlan.draftRows || [];
+  const row = rows.find(r => r.id === id);
+  if(!row){ return; }
+  if(v === (row.delegate||'').trim()){ renderRealloc(); return; }
+  let targets = [id];
+  const same = rows.filter(r => r.id !== id && r.owner === row.owner && (r.delegate||'').trim() !== v);
+  if(same.length && confirm(`«${row.owner}» تو ${toFaDigits(same.length)} ردیفِ دیگه هم سرجه داره. آبیار «${v || 'بدون آبیار'}» برای همهٔ اون ردیف‌ها هم ثبت بشه؟`)){
+    targets = [id, ...same.map(r => r.id)];
+  }
+  const oldUnits = {};
+  targets.forEach(t => oldUnits[t] = reallocUnitName(rows.find(r => r.id === t)));
+  const newRows = rows.map(r => targets.includes(r.id) ? {...r, delegate: v} : r);
+  let groups = reallocPlan.groups;
+  let bundles = reallocPlan.bundles;
+  targets.forEach(t => {
+    const nu = reallocUnitName(newRows.find(r => r.id === t));
+    groups = reallocRemapGroupNames(groups, oldUnits[t], nu, newRows);
+    bundles = reallocRemapBundleNames(bundles, oldUnits[t], nu, newRows);
+  });
+  reallocPlan = { ...reallocPlan, groups, bundles, draftRows: newRows };
+  saveReallocPlan(reallocPlan);
+  renderRealloc();
+}
+// آبیارهایی که تو تبِ سرجه‌ها (واگذاری) ثبت شدن رو به نسخهٔ کاری هم می‌آره، بدونِ دست‌زدن به اسم‌هایی که عوض کردی
+function importDelegatesIntoDraft(){
+  const real = {};
+  state.records.forEach(r => real[r.id] = (r.delegateName||'').trim());
+  let n = 0;
+  const newRows = (reallocPlan.draftRows||[]).map(r => {
+    if((r.delegate||'').trim() || !real[r.id]) return r;
+    n++; return {...r, delegate: real[r.id]};
+  });
+  reallocPlan = { ...reallocPlan, groups: n ? [] : reallocPlan.groups, draftRows: newRows };
+  saveReallocPlan(reallocPlan);
+  renderRealloc();
+  alert(n ? `${toFaDigits(n)} آبیار از تبِ سرجه‌ها آورده شد (گروه‌بندیِ پیش‌نویس هم پاک شد تا دوباره پیشنهاد بدی).` : 'آبیارِ ثبت‌شدهٔ جدیدی برای آوردن پیدا نشد.');
+}
+function toggleReallocOpenJooy(gi, isOpen){
+  if(isOpen) reallocOpenJooys.add(gi); else reallocOpenJooys.delete(gi);
+}
+
+// جمعِ کلِ سرجهٔ هر مالک رو (با جمع‌زدنِ همهٔ ردیف‌هاش تو هر جویی که باشه) برمی‌گردونه — چون خیلیا تو
+// چند جوی جدا سرجه دارن و می‌خوان همه رو یه‌جا کنن، معیارِ درست همین «جمعِ کل» است، نه سرجهٔ تو یه جوی
+function ownerTotalsAll(){
+  const map = {};
+  reallocSourceRecords().forEach(r => {
+    const name = reallocUnitName(r);
+    if(!name) return;
+    map[name] = (map[name]||0) + (Number(r.amount)||0);
+  });
+  return Object.entries(map).map(([name, total]) => ({name, total})).sort((a,b)=> b.total - a.total || a.name.localeCompare(b.name,'fa'));
+}
+function reallocAssignedNamesSet(){
+  const set = new Set();
+  reallocPlan.groups.forEach(g => (g.ownerNames||[]).forEach(n => set.add(n)));
+  return set;
+}
+function reallocGroupTotal(group){
+  const totals = ownerTotalsAll();
+  const map = {};
+  totals.forEach(o => map[o.name] = o.total);
+  const amt = group.amounts || {};
+  return (group.ownerNames||[]).reduce((s,n) => s + (amt[n] != null ? amt[n] : (map[n]||0)), 0);
+}
+function reallocRemapBundleNames(bundles, oldUnit, newUnit, rowsAfter){
+  if(oldUnit === newUnit || rowsAfter.some(r => reallocUnitName(r) === oldUnit)) return bundles;
+  return (bundles||[]).map(b => {
+    if(!(b.names||[]).includes(oldUnit)) return b;
+    const names = b.names.map(n => n === oldUnit ? newUnit : n);
+    return {...b, names: names.filter((n,i) => names.indexOf(n) === i)};
+  });
+}
+function createBundle(){
+  reallocPlan = { ...reallocPlan, bundles: [...(reallocPlan.bundles||[]), { id:`bnd-${Date.now()}`, names:[] }] };
+  saveReallocPlan(reallocPlan);
+  renderRealloc();
+}
+function deleteBundle(id){
+  reallocPlan = { ...reallocPlan, bundles: (reallocPlan.bundles||[]).filter(b => b.id !== id) };
+  saveReallocPlan(reallocPlan);
+  renderRealloc();
+}
+function addToBundle(id, name){
+  name = (name||'').trim();
+  if(!name) return;
+  if(!ownerTotalsAll().some(o => o.name === name)){ alert('این اسم بین آبیار/مالک‌ها پیدا نشد؛ از لیستِ پیشنهادی انتخابش کن.'); renderRealloc(); return; }
+  if((reallocPlan.bundles||[]).some(b => (b.names||[]).includes(name))){ alert('این آبیار الان تو یه گروهِ همراهِ دیگه هست.'); renderRealloc(); return; }
+  reallocPlan = { ...reallocPlan, bundles: (reallocPlan.bundles||[]).map(b => b.id === id ? {...b, names:[...b.names, name]} : b) };
+  saveReallocPlan(reallocPlan);
+  renderRealloc();
+}
+function removeFromBundle(id, name){
+  reallocPlan = { ...reallocPlan, bundles: (reallocPlan.bundles||[]).map(b => b.id === id ? {...b, names: b.names.filter(n => n !== name)} : b) };
+  saveReallocPlan(reallocPlan);
+  renderRealloc();
+}
+function toggleReallocLockedJooy(gi){
+  const cur = new Set(reallocPlan.lockedJooys || []);
+  if(cur.has(gi)) cur.delete(gi); else cur.add(gi);
+  reallocPlan = { ...reallocPlan, lockedJooys: [...cur].sort((a,b) => a-b) };
+  saveReallocPlan(reallocPlan);
+  renderRealloc();
+}
+function createReallocGroup(){
+  const g = { id:`rgrp-${Date.now()}`, name:`جوی جدید ${toFaDigits(reallocPlan.groups.length+1)}`, ownerNames: [] };
+  reallocPlan = { ...reallocPlan, groups: [...reallocPlan.groups, g] };
+  saveReallocPlan(reallocPlan);
+  renderRealloc();
+}
+function renameReallocGroup(groupId){
+  const g = reallocPlan.groups.find(x => x.id === groupId);
+  if(!g) return;
+  const newName = prompt('اسمِ این گروه/جوی رو وارد کن:', g.name);
+  if(newName === null) return;
+  const trimmed = newName.trim();
+  if(!trimmed){ alert('اسم نمی‌تونه خالی باشه.'); return; }
+  reallocPlan = { ...reallocPlan, groups: reallocPlan.groups.map(x => x.id===groupId ? {...x, name: trimmed} : x) };
+  saveReallocPlan(reallocPlan);
+  renderRealloc();
+}
+function deleteReallocGroup(groupId){
+  if(!confirm('این گروه حذف بشه؟ مالکینِ توش برمی‌گردن به لیستِ «هنوز تقسیم‌نشده».')) return;
+  reallocPlan = { ...reallocPlan, groups: reallocPlan.groups.filter(x => x.id !== groupId) };
+  saveReallocPlan(reallocPlan);
+  renderRealloc();
+}
+// یه مالک رو به یه گروه اضافه می‌کنه — اول از هر گروهِ دیگه‌ای که توش بوده درمیاد (هر مالک فقط تو یه گروه)
+function assignOwnerToGroup(name, groupId){
+  if(!name || !groupId) return;
+  reallocPlan = { ...reallocPlan, groups: reallocPlan.groups.map(g => {
+    const withoutName = (g.ownerNames||[]).filter(n => n !== name);
+    return g.id === groupId ? { ...g, ownerNames: [...withoutName, name] } : { ...g, ownerNames: withoutName };
+  })};
+  saveReallocPlan(reallocPlan);
+  renderRealloc();
+}
+function removeOwnerFromGroup(groupId, name){
+  reallocPlan = { ...reallocPlan, groups: reallocPlan.groups.map(g => g.id===groupId ? {...g, ownerNames: (g.ownerNames||[]).filter(n=>n!==name)} : g) };
+  saveReallocPlan(reallocPlan);
+  renderRealloc();
+}
+// موقع انتخاب از منویِ کشویی کنارِ هر مالکِ تقسیم‌نشده — یا میره تو یه گروهِ موجود، یا یه گروهِ جدید براش ساخته می‌شه
+function handleReallocAssignSelect(name, value){
+  if(!value) return;
+  if(value === '__new__'){
+    const newName = prompt(`اسمِ گروه/جویِ جدید برای «${name}» چی باشه؟`, `جوی جدید ${toFaDigits(reallocPlan.groups.length+1)}`);
+    if(newName === null) return;
+    const trimmed = newName.trim() || `جوی جدید ${toFaDigits(reallocPlan.groups.length+1)}`;
+    const g = { id:`rgrp-${Date.now()}`, name: trimmed, ownerNames: [name] };
+    reallocPlan = { ...reallocPlan, groups: [...reallocPlan.groups, g] };
+    saveReallocPlan(reallocPlan);
+    renderRealloc();
+  } else {
+    assignOwnerToGroup(name, value);
+  }
+}
+function setReallocQuery(q){
+  reallocQuery = q;
+  renderRealloc();
+  const el = document.getElementById('realloc-search');
+  if(el){ el.focus(); try{ el.setSelectionRange(q.length, q.length); }catch(e){} }
+}
+function resetReallocPlan(){
+  if(!confirm('گروه‌بندیِ پیش‌نویس پاک بشه؟ (نسخهٔ کاری و جوی‌های واقعی دست‌نخورده می‌مونن)')) return;
+  reallocPlan = { ...reallocPlan, groups: [] };
+  saveReallocPlan(reallocPlan);
+  renderRealloc();
+}
+
+// جوی(ها)یی که هر مالک الان توشون سرجه داره + «جوی اصلی» (جویی که بیشترین سرجه‌اش اونجاست)
+function ownersHomeInfo(){
+  const map = {};
+  reallocSourceRecords().forEach(r => {
+    const name = reallocUnitName(r);
+    if(!name) return;
+    const o = map[name] || (map[name] = { name, total:0, byJ:{}, owners:[] });
+    const ow = (r.owner||'').trim();
+    if(ow && !o.owners.includes(ow)) o.owners.push(ow);
+    o.total += Number(r.amount)||0;
+    o.byJ[r.jooyIndex] = (o.byJ[r.jooyIndex]||0) + (Number(r.amount)||0);
+  });
+  Object.values(map).forEach(o => {
+    let best = -1, home = 0;
+    Object.keys(o.byJ).forEach(j => { if(o.byJ[j] > best){ best = o.byJ[j]; home = Number(j); } });
+    o.home = home;
+  });
+  return map;
+}
+// بسته‌بندی مالکان تو k جوی با سقف cap (شبیه‌سازیِ annealing): اولویت ۱) هیچ جوی از ۹۰ بیشتر نشه و همه نزدیکِ ۹۰ باشن
+// اولویت ۲) تا جای ممکن کمترین جابجایی نسبت به جوی فعلیِ هر مالک. هر مالک کامل و یکجا تو یه جوی می‌ره.
+function reallocSolve(items, k, cap){
+  const n = items.length;
+  if(!n) return { a: [], loads: new Array(k).fill(0) };
+  const homeOf = it => Math.min(it.home, k-1);
+  const fit = l => { let c = 0; for(const x of l){ const d = x - cap; c += d*d + (d > 0 ? 100*d*d : 0); } return c; };
+  let best = null;
+  const ITERS = 60000, RESTARTS = 8;
+  for(let rs = 0; rs < RESTARTS; rs++){
+    const a = items.map(homeOf);
+    const load = new Array(k).fill(0);
+    items.forEach((it,i) => load[a[i]] += it.total);
+    let cm = items.reduce((s,it,i) => s + (a[i] !== homeOf(it) ? it.total : 0), 0);
+    let cost = 1000*fit(load) + cm;
+    let T = 2000;
+    const cool = Math.pow(0.001/2000, 1/ITERS);
+    let bestA = a.slice(), bestCost = cost;
+    for(let it = 0; it < ITERS; it++, T *= cool){
+      if(Math.random() < 0.5){
+        const i = Math.floor(Math.random()*n), b = Math.floor(Math.random()*k);
+        if(b === a[i]) continue;
+        const old = a[i];
+        const nl = load.slice(); nl[old] -= items[i].total; nl[b] += items[i].total;
+        const dm = (b !== homeOf(items[i]) ? items[i].total : 0) - (old !== homeOf(items[i]) ? items[i].total : 0);
+        const nc = 1000*fit(nl) + cm + dm;
+        if(nc <= cost || Math.random() < Math.exp((cost-nc)/T)){ a[i] = b; load[old] = nl[old]; load[b] = nl[b]; cm += dm; cost = nc; }
+      } else {
+        const i = Math.floor(Math.random()*n), j = Math.floor(Math.random()*n);
+        if(a[i] === a[j]) continue;
+        const bi = a[i], bj = a[j];
+        const nl = load.slice(); nl[bi] += items[j].total - items[i].total; nl[bj] += items[i].total - items[j].total;
+        const mv = (x, bin) => bin !== homeOf(items[x]) ? items[x].total : 0;
+        const dm = mv(i,bj) + mv(j,bi) - mv(i,bi) - mv(j,bj);
+        const nc = 1000*fit(nl) + cm + dm;
+        if(nc <= cost || Math.random() < Math.exp((cost-nc)/T)){ a[i] = bj; a[j] = bi; load[bi] = nl[bi]; load[bj] = nl[bj]; cm += dm; cost = nc; }
+      }
+      if(cost < bestCost){ bestCost = cost; bestA = a.slice(); }
+    }
+    if(!best || bestCost < best.cost) best = { cost: bestCost, a: bestA };
+  }
+  const loads = new Array(k).fill(0);
+  items.forEach((it,i) => loads[best.a[i]] += it.total);
+  return { a: best.a, loads };
+}
+// دکمهٔ «پیشنهادِ خودکار»: همهٔ مالکان (با اسمِ یکسان = یک نفر) کامل تو یه جوی گذاشته می‌شن و جوی‌ها تا جای ممکن ۹۰ سرجه می‌شن
+function autoReallocPlan(){
+  if(reallocPlan.groups.some(g => (g.ownerNames||[]).length) &&
+     !confirm('پیش‌نویسِ فعلیِ جوی‌بندی با پیشنهادِ جدید جایگزین بشه؟')) return;
+  const k = JOOY_ORDER.length;
+  const locked = new Set(reallocPlan.lockedJooys || []);
+  const freeBins = [...Array(k).keys()].filter(gi => !locked.has(gi));
+  if(!freeBins.length){ alert('همهٔ جوی‌ها قفل‌شدن؛ حداقل یه جوی باید آزاد باشه تا جابه‌جایی انجام بشه.'); return; }
+  const src = reallocSourceRecords();
+  // فقط ردیف‌های جوی‌های آزاد جابه‌جا می‌شن؛ ردیف‌های جوی‌های قفل‌شده همون‌طور که هستن می‌مونن
+  const freeMap = {};
+  src.forEach(r => {
+    if(locked.has(r.jooyIndex)) return;
+    const name = reallocUnitName(r);
+    if(!name) return;
+    const o = freeMap[name] || (freeMap[name] = { name, total:0, byJ:{} });
+    o.total += Number(r.amount)||0;
+    o.byJ[r.jooyIndex] = (o.byJ[r.jooyIndex]||0) + (Number(r.amount)||0);
+  });
+  const items = Object.values(freeMap).map(o => {
+    let best = -1, homeJ = freeBins[0];
+    Object.keys(o.byJ).forEach(j => { if(o.byJ[j] > best){ best = o.byJ[j]; homeJ = Number(j); } });
+    return { name:o.name, total:o.total, homeJooy:homeJ, home: Math.max(0, freeBins.indexOf(homeJ)) };
+  });
+  // «گروه‌های همراه»: آبیارهایی که باید با هم تو یه جوی باشن، به‌صورتِ یک واحدِ تقسیم‌ناپذیر وارد حل‌کننده می‌شن
+  const byName = {};
+  items.forEach(it => byName[it.name] = it);
+  const used = new Set();
+  const solveItems = [];
+  (reallocPlan.bundles || []).forEach(b => {
+    const present = (b.names||[]).map(n => byName[n]).filter(it => it && !used.has(it.name));
+    if(present.length < 1) return;
+    present.forEach(it => used.add(it.name));
+    const lead = present.slice().sort((x,y) => y.total - x.total)[0];
+    solveItems.push({ members: present, total: present.reduce((t,it) => t + it.total, 0), home: lead.home, bundled: present.length > 1 });
+  });
+  items.forEach(it => { if(!used.has(it.name)) solveItems.push({ members:[it], total: it.total, home: it.home, bundled:false }); });
+  const res = reallocSolve(solveItems, freeBins.length, REALLOC_MAX_PER_GROUP);
+  const groups = [];
+  for(let gi = 0; gi < k; gi++){
+    if(locked.has(gi)){
+      const amounts = {};
+      src.filter(r => r.jooyIndex === gi).forEach(r => { const n = reallocUnitName(r); if(n) amounts[n] = (amounts[n]||0) + (Number(r.amount)||0); });
+      const names = Object.keys(amounts).sort((x,y) => amounts[y] - amounts[x]);
+      groups.push({ id:`rgrp-${Date.now()}-${gi}`, name:`جوی ${groupLabel(gi)} 🔒 (بدون تغییر)`, ownerNames: names, baseJooy: gi, locked: true, amounts });
+    } else {
+      const b = freeBins.indexOf(gi);
+      const mineItems = solveItems.filter((si,i) => res.a[i] === b);
+      const mine = mineItems.flatMap(si => si.members).sort((x,y) => y.total - x.total);
+      const amounts = {}, homes = {}, bundled = {};
+      mine.forEach(it => { amounts[it.name] = it.total; homes[it.name] = it.homeJooy; });
+      mineItems.forEach(si => { if(si.bundled) si.members.forEach(it => bundled[it.name] = true); });
+      groups.push({ id:`rgrp-${Date.now()}-${gi}`, name:`جوی ${groupLabel(gi)} (جدید)`, ownerNames: mine.map(it => it.name), baseJooy: gi, amounts, homes, bundled });
+    }
+  }
+  reallocPlan = { ...reallocPlan, groups };
+  saveReallocPlan(reallocPlan);
+  renderRealloc();
+}
+
+function renderRealloc(){
+  const view = document.getElementById('reallocView');
+  const totals = ownerTotalsAll();
+  const totalsMap = {};
+  totals.forEach(o => totalsMap[o.name] = o.total);
+  const assignedSet = reallocAssignedNamesSet();
+  const unassigned = totals.filter(o => !assignedSet.has(o.name))
+    .filter(o => !reallocQuery.trim() || o.name.includes(reallocQuery.trim()));
+  const assignedTotal = totals.filter(o => assignedSet.has(o.name)).reduce((s,o)=>s+o.total,0);
+  const grandTotal = totals.reduce((s,o)=>s+o.total,0);
+
+  const homeInfo = ownersHomeInfo();
+  const multiOwners = Object.values(homeInfo).filter(o => Object.keys(o.byJ).length > 1)
+    .sort((a,b) => b.total - a.total);
+  const multiJooyHtml = multiOwners.length ? `
+    <div class="jooy-names-card" style="margin-bottom:14px;">
+      <p class="jooy-names-title" style="margin-bottom:6px;">🔗 آبیار/مالکانی که الان تو چند جوی سرجه دارن (${toFaDigits(multiOwners.length)} نفر)</p>
+      <p class="loc-preview-hint" style="margin-bottom:8px;">اسمِ یکسان = یک نفر؛ پیشنهادِ خودکار همه‌شون رو کامل تو یه جوی می‌ذاره. اگه دو نفرِ جدا اشتباهی هم‌اسم شدن (مثلاً «وقف»)، اسمشون رو تو تبِ سرجه‌ها فرق بده، یا اگه یه نفر با دو اسمِ مختلف ثبت شده، اسمش رو یکی کن.</p>
+      ${multiOwners.map(o => `<div style="font-size:12px;padding:4px 0;border-bottom:1px dashed var(--paper-border);"><b>${escapeHtml(o.name)}</b> — ${o.total} سرجه: ${Object.keys(o.byJ).map(j => `جوی ${escapeHtml(groupLabel(Number(j)))} (${o.byJ[j]})`).join(' ، ')}</div>`).join('')}
+    </div>` : '';
+  const groupsHtml = reallocPlan.groups.map(g => {
+    const total = reallocGroupTotal(g);
+    const isOver = total > REALLOC_MAX_PER_GROUP;
+    const isNear = !isOver && total >= REALLOC_MAX_PER_GROUP - 10;
+    const otherGroupsOptions = reallocPlan.groups.filter(x => x.id !== g.id)
+      .map(x => `<option value="${x.id}">${escapeHtml(x.name)}</option>`).join('');
+    return `
+      <div class="realloc-group ${isOver ? 'over' : (isNear ? 'near' : '')}">
+        <div class="realloc-group-header">
+          <span class="realloc-group-name" onclick="renameReallocGroup('${g.id}')">✏️ ${escapeHtml(g.name)}</span>
+          <span class="realloc-group-total ${isOver ? 'over' : (isNear ? 'near' : 'ok')}">${total} از ${toFaDigits(REALLOC_MAX_PER_GROUP)} سرجه${isOver ? ' ⚠️' : ''}</span>
+        </div>
+        ${(g.ownerNames||[]).length ? `<div>${g.ownerNames.map(n => `
+          <span class="realloc-owner-chip" ${(!g.locked && g.baseJooy != null && (g.homes ? (g.homes[n] != null && g.homes[n] !== g.baseJooy) : (homeInfo[n] && homeInfo[n].home !== g.baseJooy))) ? 'style="background:#FFF3C4;border-color:#F2B705;"' : ''}>${escapeHtml(n)}${(g.bundled && g.bundled[n]) ? ' 👥' : ''}${(homeInfo[n] && (homeInfo[n].owners.length > 1 || homeInfo[n].owners[0] !== n)) ? ` <span title="مالکان: ${escapeHtml(homeInfo[n].owners.join('، '))}" style="font-size:10px;color:var(--water-blue);">🤝${toFaDigits(homeInfo[n].owners.length)} مالک</span>` : ''} — ${(g.amounts && g.amounts[n] != null) ? g.amounts[n] : (totalsMap[n]||0)}${(!g.locked && g.baseJooy != null && (g.homes ? (g.homes[n] != null && g.homes[n] !== g.baseJooy) : (homeInfo[n] && homeInfo[n].home !== g.baseJooy))) ? ` <span style="font-size:10px;color:#8A5A00;">(از ${escapeHtml(groupLabel(g.homes && g.homes[n] != null ? g.homes[n] : homeInfo[n].home))})</span>` : ''}
+            <button onclick="removeOwnerFromGroup('${g.id}', '${escapeHtml(n).replace(/'/g,"\\'")}')" title="برگردوندن به لیستِ تقسیم‌نشده">✕</button>
+          </span>`).join('')}</div>` : `<p class="loc-preview-hint" style="margin:4px 0;">هنوز کسی به این گروه اضافه نشده.</p>`}
+        ${unassigned.length ? `
+        <select class="realloc-add-select" onchange="if(this.value) assignOwnerToGroup(this.value, '${g.id}'); this.value='';">
+          <option value="">➕ افزودنِ مالک از لیستِ تقسیم‌نشده...</option>
+          ${unassigned.map(o => `<option value="${escapeHtml(o.name)}">${escapeHtml(o.name)} — ${o.total} سرجه</option>`).join('')}
+        </select>` : ''}
+        <div style="display:flex; gap:8px; margin-top:8px;">
+          <button class="btn btn-danger" style="padding:5px 10px; font-size:11px;" onclick="deleteReallocGroup('${g.id}')">حذفِ این گروه</button>
+        </div>
+      </div>`;
+  }).join('');
+
+  const lockedSet = new Set(reallocPlan.lockedJooys || []);
+  const srcAll = reallocSourceRecords();
+  const freeSum = srcAll.filter(r => !lockedSet.has(r.jooyIndex)).reduce((t,r) => t + (Number(r.amount)||0), 0);
+  const freeCount = JOOY_ORDER.length - lockedSet.size;
+  // آبیار/مالکی که هم تو جوی قفل‌شده هم تو جوی آزاد سرجه داره — این‌ها تو دو جوی جدا می‌مونن
+  const splitUnits = lockedSet.size ? Object.values(homeInfo).filter(o => {
+    const js = Object.keys(o.byJ).map(Number);
+    return js.some(j => lockedSet.has(j)) && js.some(j => !lockedSet.has(j));
+  }) : [];
+  const lockCardHtml = `
+    <div class="jooy-names-card" style="margin-bottom:14px;">
+      <p class="jooy-names-title" style="margin-bottom:6px;">🔒 جوی‌هایی که نمی‌خوان تغییر کنن</p>
+      <p class="loc-preview-hint" style="margin-bottom:8px;">جوی‌هایی که تیک بخورن همون‌طور که هستن می‌مونن (مالکان و آبیارهاشون دست‌نخورده)؛ پیشنهادِ خودکار فقط جوی‌های بدونِ تیک رو جابه‌جا می‌کنه.</p>
+      <div class="jooy-check-list">
+        ${JOOY_ORDER.map((_,gi) => `
+          <label class="jooy-check-row">
+            <input type="checkbox" ${lockedSet.has(gi) ? 'checked' : ''} onchange="toggleReallocLockedJooy(${gi})" />
+            <span>جوی ${escapeHtml(groupLabel(gi))}</span>
+          </label>`).join('')}
+      </div>
+      ${lockedSet.size ? `<p class="loc-preview-hint" style="margin:8px 0 0;">جمعِ سرجهٔ جوی‌های آزاد: <b>${freeSum}</b> در ${toFaDigits(freeCount)} جوی — میانگینِ هر جوی: <b>${freeCount ? (freeSum/freeCount).toLocaleString('fa-IR',{maximumFractionDigits:2}) : '—'}</b>${freeCount && freeSum/freeCount > REALLOC_MAX_PER_GROUP + 0.01 ? ' <span style="color:#C0392B;font-weight:800;">⚠️ از ۹۰ بیشتره؛ همهٔ جوی‌های آزاد نمی‌تونن زیرِ ۹۰ بمونن</span>' : ''}</p>` : ''}
+      ${splitUnits.length ? `<p class="loc-preview-hint" style="margin:8px 0 0;color:#B03A2E;">⚠️ این‌ها هم تو جوی قفل‌شده هم تو جوی آزاد سرجه دارن (بخشِ جوی آزادشون جابه‌جا می‌شه ولی بخشِ جوی قفل‌شده‌شون می‌مونه): ${splitUnits.map(o => escapeHtml(o.name)).join('، ')}</p>` : ''}
+    </div>`;
+  const bundles = reallocPlan.bundles || [];
+  const bundledNames = new Set(bundles.flatMap(b => b.names||[]));
+  const bundleCandidates = totals.filter(o => !bundledNames.has(o.name));
+  const bundleCardHtml = `
+    <div class="jooy-names-card" style="margin-bottom:14px;">
+      <p class="jooy-names-title" style="margin-bottom:6px;">👥 آبیارهایی که باید با هم باشن</p>
+      <p class="loc-preview-hint" style="margin-bottom:8px;">هر گروهِ همراه رو بساز و آبیارهایی که می‌خوان تو یه جوی باشن رو بهش اضافه کن. پیشنهادِ خودکار اون‌ها رو همیشه کنارِ هم تو یه جوی می‌ذاره و بقیه رو خودش می‌چینه.</p>
+      ${bundles.map((b, bi) => {
+        const total = (b.names||[]).reduce((t,n) => t + ((totals.find(o => o.name === n)||{}).total || 0), 0);
+        const inLocked = (b.names||[]).filter(n => homeInfo[n] && Object.keys(homeInfo[n].byJ).some(j => lockedSet.has(Number(j))));
+        return `
+        <div class="realloc-group ${total > REALLOC_MAX_PER_GROUP ? 'over' : ''}" style="margin-bottom:10px;">
+          <div class="realloc-group-header">
+            <span class="realloc-group-name" style="cursor:default;">👥 گروهِ همراهِ ${toFaDigits(bi+1)}</span>
+            <span class="realloc-group-total ${total > REALLOC_MAX_PER_GROUP ? 'over' : 'ok'}">جمع: ${total} سرجه${total > REALLOC_MAX_PER_GROUP ? ' ⚠️' : ''}</span>
+          </div>
+          ${(b.names||[]).length ? `<div>${b.names.map(n => `
+            <span class="realloc-owner-chip">${escapeHtml(n)} — ${(totals.find(o => o.name === n)||{}).total || 0}
+              <button onclick="removeFromBundle('${b.id}', '${escapeHtml(n).replace(/'/g,"\\'")}')" title="حذف از این گروه">✕</button>
+            </span>`).join('')}</div>` : `<p class="loc-preview-hint" style="margin:4px 0;">هنوز کسی اضافه نشده.</p>`}
+          <input class="edit-input" list="realloc-bundle-candidates" placeholder="➕ اسمِ آبیار رو تایپ کن یا از لیست انتخاب کن..." style="margin-top:6px;font-size:12px;" onchange="addToBundle('${b.id}', this.value); this.value='';" />
+          ${total > REALLOC_MAX_PER_GROUP ? `<p class="loc-preview-hint" style="margin:6px 0 0;color:#C0392B;">جمعِ این گروه از ۹۰ بیشتره؛ تو یه جوی جا نمی‌شن و اون جوی از ۹۰ رد می‌شه.</p>` : ''}
+          ${inLocked.length ? `<p class="loc-preview-hint" style="margin:6px 0 0;color:#B03A2E;">⚠️ ${inLocked.map(escapeHtml).join('، ')} تو جوی قفل‌شده سرجه دارن؛ بخشِ اون جوی قفل‌شده‌شون با بقیه یکی نمی‌شه.</p>` : ''}
+          <button class="btn btn-danger" style="padding:5px 10px;font-size:11px;margin-top:8px;" onclick="deleteBundle('${b.id}')">حذفِ این گروهِ همراه</button>
+        </div>`;
+      }).join('')}
+      <datalist id="realloc-bundle-candidates">${bundleCandidates.map(o => `<option value="${escapeHtml(o.name)}">${o.total} سرجه</option>`).join('')}</datalist>
+      <button class="btn btn-ghost" style="width:100%;justify-content:center;border:2px dashed var(--sea);color:var(--sea);font-weight:700;" onclick="createBundle()">➕ گروهِ همراهِ جدید</button>
+    </div>`;
+  const draftRows = reallocPlan.draftRows || [];
+  const hasDraft = draftRows.length > 0;
+  const draftHtml = !hasDraft ? `
+    <div class="jooy-names-card" style="margin-bottom:14px;border:2px solid var(--water-blue);">
+      <p class="jooy-names-title" style="margin-bottom:6px;">📄 نسخهٔ کاری</p>
+      <p class="loc-preview-hint" style="margin-bottom:10px;">یه کپی از جوی‌های فعلی ساخته می‌شه که اسمِ مالکان رو توش راحت عوض کنی؛ جوی‌های واقعی هیچ تغییری نمی‌کنن و کل این تب از روی همین کپی کار می‌کنه.</p>
+      <button class="btn btn-primary" style="width:100%;justify-content:center;padding:11px;" onclick="createReallocDraft()">📄 ساختِ نسخهٔ کاری از جوی‌های فعلی</button>
+    </div>` : `
+    <div class="jooy-names-card" style="margin-bottom:14px;border:2px solid var(--water-blue);">
+      <p class="jooy-names-title" style="margin-bottom:6px;">📄 نسخهٔ کاری — ویرایشِ اسمِ مالکان و تعیینِ آبیار</p>
+      <p class="loc-preview-hint" style="margin-bottom:10px;color:var(--clay);font-weight:700;">هر اسمی که اینجا عوض کنی فقط تو همین نسخهٔ کاریه؛ جوی‌های واقعی دست‌نخورده می‌مونن. اسمِ یک نفر رو تو همهٔ ردیف‌هاش دقیقاً یکسان بنویس. برای هر ردیف می‌تونی آبیار بذاری (🤝)؛ جوی‌بندی بر اساسِ آبیار انجام می‌شه، یعنی همهٔ ردیف‌های یک آبیار با هم تو یه جوی می‌رن، و ردیفِ بدونِ آبیار با خودِ مالکش حساب می‌شه.</p>
+      ${turnOrder.map(gi => {
+        const rows = draftRows.filter(r => r.jooyIndex === gi).sort((a,b) => a.row - b.row);
+        const sub = rows.reduce((t,r) => t + (Number(r.amount)||0), 0);
+        return `
+        <details ${reallocOpenJooys.has(gi) ? 'open' : ''} ontoggle="toggleReallocOpenJooy(${gi}, this.open)" style="margin-bottom:8px;border:1px solid var(--paper-border);border-radius:10px;padding:6px 10px;background:var(--paper);">
+          <summary style="cursor:pointer;font-size:13px;font-weight:700;color:var(--accent-green);">جوی ${escapeHtml(groupLabel(gi))} — ${toFaDigits(rows.length)} ردیف — جمع ${sub}</summary>
+          <div style="margin-top:8px;">
+            ${rows.map(r => `
+              <div style="margin-bottom:8px;padding-bottom:8px;border-bottom:1px dashed var(--paper-border);">
+                <div style="display:flex;gap:6px;align-items:center;">
+                  <span class="row-badge">${toFaDigits(r.row)}</span>
+                  <input class="edit-input" style="flex:1;padding:6px 8px;font-size:12px;" value="${escapeHtml(r.owner)}" onchange="renameDraftRow('${r.id}', this.value)" />
+                  <b style="font-size:12px;color:var(--clay);font-family:Georgia,serif;min-width:30px;text-align:center;">${r.amount}</b>
+                </div>
+                <div style="display:flex;gap:6px;align-items:center;margin-top:4px;">
+                  <span style="font-size:13px;width:24px;text-align:center;">🤝</span>
+                  <input class="edit-input" list="realloc-delegates" style="flex:1;padding:6px 8px;font-size:12px;${(r.delegate||'').trim() ? 'border-color:var(--water-blue);background:#EAF4FB;' : ''}" value="${escapeHtml(r.delegate||'')}" placeholder="آبیار (اختیاری) — خالی = خودِ مالک" onchange="setDraftRowDelegate('${r.id}', this.value)" />
+                </div>
+              </div>`).join('')}
+          </div>
+        </details>`;
+      }).join('')}
+      <datalist id="realloc-delegates">${[...new Set(draftRows.map(r => (r.delegate||'').trim()).filter(Boolean))].map(n => `<option value="${escapeHtml(n)}"></option>`).join('')}</datalist>
+      <button class="btn btn-gps" style="width:100%;justify-content:center;font-size:11px;margin-top:6px;" onclick="importDelegatesIntoDraft()">🤝 آوردنِ آبیارهای ثبت‌شده تو تبِ سرجه‌ها</button>
+      <div style="display:flex;gap:8px;margin-top:8px;">
+        <button class="btn btn-ghost" style="flex:1;justify-content:center;font-size:11px;" onclick="createReallocDraft()">🔄 کپیِ دوباره از جوی‌های فعلی</button>
+        <button class="btn btn-danger" style="flex:1;justify-content:center;font-size:11px;" onclick="deleteReallocDraft()">حذفِ نسخهٔ کاری</button>
+      </div>
+    </div>`;
+
+  view.innerHTML = `
+    ${draftHtml}
+    <div class="realloc-summary">
+      <p class="jooy-names-title" style="margin-bottom:6px;">📋 پی‌ریزیِ جوی‌بندیِ جدید</p>
+      <p class="loc-preview-hint" style="margin-bottom:0;">
+        جمعِ کلِ سرجه‌ها: <b>${grandTotal}</b> — تقسیم‌شده تو این پیش‌نویس: <b>${assignedTotal}</b> — هنوز تقسیم‌نشده: <b>${toFaDigits(unassigned.length)} نفر (${grandTotal-assignedTotal} سرجه)</b><br>
+        هر مالک رو با منویِ کنارِ اسمش، یا از منویِ داخلِ هرگروه، به یه گروه/جویِ جدید اضافه کن. تا جایی که بشه، جمعِ هر گروه رو زیرِ ۹۰ سرجه نگه دار.
+      </p>
+    </div>
+    ${multiJooyHtml}
+    ${lockCardHtml}
+    ${bundleCardHtml}
+    <button class="btn btn-primary" style="width:100%;justify-content:center;margin-bottom:14px;padding:12px;" onclick="autoReallocPlan()">⚡ پیشنهادِ خودکار (هر جوی تا جای ممکن ۹۰ سرجه)</button>
+    ${groupsHtml}
+    <button class="btn btn-ghost" style="width:100%;justify-content:center;border:2px dashed var(--sea);color:var(--sea);font-weight:700;margin-bottom:18px;" onclick="createReallocGroup()">➕ گروه/جویِ جدید</button>
+
+    <div class="jooy-names-card" style="margin-bottom:16px;">
+      <p class="jooy-names-title" style="margin-bottom:8px;">👤 آبیار/مالکِ هنوز تقسیم‌نشده (${toFaDigits(unassigned.length)} نفر)</p>
+      <div class="search-box" style="max-width:100%; margin-bottom:10px;">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
+        <input id="realloc-search" value="${escapeHtml(reallocQuery)}" oninput="setReallocQuery(this.value)" placeholder="جستجوی نامِ مالک..." />
+      </div>
+      ${unassigned.length ? unassigned.map(o => `
+        <div class="realloc-unassigned-row">
+          <span class="realloc-unassigned-name">${escapeHtml(o.name)}${(homeInfo[o.name] && (homeInfo[o.name].owners.length > 1 || homeInfo[o.name].owners[0] !== o.name)) ? `<div style="font-size:10px;color:var(--water-blue);font-weight:400;">🤝 مالکان: ${escapeHtml(homeInfo[o.name].owners.join('، '))}</div>` : ''}</span>
+          <span class="realloc-unassigned-amount">${o.total} سرجه</span>
+          ${reallocPlan.groups.length ? `
+          <select class="realloc-unassigned-select" onchange="handleReallocAssignSelect('${escapeHtml(o.name).replace(/'/g,"\\'")}', this.value); this.value='';">
+            <option value="">افزودن به...</option>
+            ${reallocPlan.groups.map(g => `<option value="${g.id}">${escapeHtml(g.name)}</option>`).join('')}
+            <option value="__new__">➕ گروهِ جدید</option>
+          </select>` : `
+          <button class="btn btn-gps" style="padding:5px 10px;font-size:11px;" onclick="handleReallocAssignSelect('${escapeHtml(o.name).replace(/'/g,"\\'")}', '__new__')">➕ گروهِ جدید</button>`}
+        </div>`).join('') : `<p class="loc-preview-hint">${reallocQuery.trim() ? 'چیزی با این اسم پیدا نشد.' : 'همهٔ مالکین به یه گروه اضافه شدن.'}</p>`}
+    </div>
+    <button class="btn btn-ghost" style="width:100%;justify-content:center;color:var(--err-fg);" onclick="resetReallocPlan()">🗑️ پاک‌کردنِ گروه‌بندیِ پیش‌نویس</button>
+  `;
+}
+
 /* ---------------- پشتیبان‌گیری و بازیابی ---------------- */
 // همهٔ چیزهایی که توی localStorage ذخیره شده رو (سرجه‌ها، پرداختی‌ها، اسم جوی‌ها، ترتیب نوبت) توی یه فایل JSON دانلود می‌کنه
 // فایلِ پشتیبان رو می‌سازه و دانلودش می‌کنه؛ کلِ منطقِ ساختِ فایل یه‌جا هست تا هم دکمهٔ دستیِ
@@ -5108,6 +6303,7 @@ function downloadBackupFile(){
       [ROTATION_GROUPS_KEY]: localStorage.getItem(ROTATION_GROUPS_KEY),
       [DELEGATE_LOANS_KEY]: localStorage.getItem(DELEGATE_LOANS_KEY),
       [CUSTOM_SCHEDULES_KEY]: localStorage.getItem(CUSTOM_SCHEDULES_KEY),
+      [REALLOC_KEY]: localStorage.getItem(REALLOC_KEY),
     }
   };
   const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
@@ -5131,7 +6327,7 @@ function exportBackup(){
   }
 }
 
-// نگاشت کلید localStorage به نام کلید متناظرش روی سرور
+// نگاشت کلید localStorage به نام کلید متناظرش روی سرور (Firestore)
 // لازمه چون بعد از بازیابی باید سرور هم با همین مقادیر جایگزین بشه، وگرنه
 // موقع رفرش، pullFromCloud() داده‌های قدیمیِ سرور رو دوباره با گوشی ادغام می‌کنه
 // و عملاً بازیابی رو خنثی می‌کنه.
@@ -5143,7 +6339,7 @@ const AUTO_BACKUP_HOURLY_SLOTS = 8;   // هر ۳ ساعت یه‌بار، ۸ ت�
 const AUTO_BACKUP_DAILY_SLOTS = 7;    // یه‌بار در روز، ۷ تا جا => تا ۷ روز قبل رو هم نگه می‌داره
 
 // --------- پشتیبانِ روزانه به تلگرام (یه جای کاملاً جدا از سرور) ---------
-// این یه لایهٔ محافظتیِ اضافه‌ست: حتی اگه یه روز خودِ سرور هم مشکل پیدا کنه یا پاک بشه،
+// این یه لایهٔ محافظتیِ اضافه‌ست: حتی اگه یه روز خودِ سرویسِ سرور هم مشکل پیدا کنه یا پاک بشه،
 // یه فایلِ کامل از همهٔ داده‌ها هر روز میاد تو همین چتِ تلگرام و همیشه قابلِ دانلود می‌مونه.
 // به‌جای فرستادنِ یه پیامِ تازه هر بار (که چت رو شلوغ می‌کنه)، همون پیامِ قبلی رو با فایلِ جدید
 // آپدیت می‌کنیم (ویرایشِ پیام) — فقط یه پیام همیشه هست که هر روز محتواش تازه می‌شه.
@@ -5175,6 +6371,7 @@ async function pushTelegramBackup(){
         [ROTATION_GROUPS_KEY]: JSON.stringify(rotationGroups),
         [DELEGATE_LOANS_KEY]: JSON.stringify(delegateLoans),
         [CUSTOM_SCHEDULES_KEY]: JSON.stringify(customSchedules),
+        [REALLOC_KEY]: JSON.stringify(reallocPlan),
       }
     };
     const now = new Date();
@@ -5235,6 +6432,7 @@ async function pushAutoBackup(){
       rotation_groups: rotationGroups,
       delegate_loans: delegateLoans,
       custom_schedules: customSchedules,
+      realloc_plan: reallocPlan,
     };
     const hourlySlot = Math.floor(Date.now() / (3*3600*1000)) % AUTO_BACKUP_HOURLY_SLOTS;
     const dailySlot = new Date().getDay() % AUTO_BACKUP_DAILY_SLOTS;
@@ -5262,6 +6460,7 @@ async function manualFullBackup(){
       rotation_groups: rotationGroups,
       delegate_loans: delegateLoans,
       custom_schedules: customSchedules,
+      realloc_plan: reallocPlan,
     };
     const hourlySlot = Math.floor(Date.now() / (3*3600*1000)) % AUTO_BACKUP_HOURLY_SLOTS;
     const dailySlot = new Date().getDay() % AUTO_BACKUP_DAILY_SLOTS;
@@ -5330,6 +6529,7 @@ async function restoreFromAutoBackup(key){
     if(Array.isArray(snap.rotation_groups)) rotationGroups = snap.rotation_groups.map(normalizeRotationGroup);
     if(Array.isArray(snap.delegate_loans)) delegateLoans = snap.delegate_loans;
     if(Array.isArray(snap.custom_schedules)) customSchedules = snap.custom_schedules;
+    if(snap.realloc_plan && Array.isArray(snap.realloc_plan.groups)) reallocPlan = snap.realloc_plan;
 
     // مثل بازیابی از فایل: لیستِ «حذف‌شده‌ها» رو هم پاک می‌کنیم، وگرنه سرجه‌هایی که تو این پشتیبان
     // هستن ولی آیدی‌شون قبلاً یه‌جا حذف شده بود، همون لحظه دوباره فیلتر و پاک می‌شن
@@ -5344,6 +6544,7 @@ async function restoreFromAutoBackup(key){
     localStorage.setItem(ROTATION_GROUPS_KEY, JSON.stringify(rotationGroups));
     localStorage.setItem(DELEGATE_LOANS_KEY, JSON.stringify(delegateLoans));
     localStorage.setItem(CUSTOM_SCHEDULES_KEY, JSON.stringify(customSchedules));
+    localStorage.setItem(REALLOC_KEY, JSON.stringify(reallocPlan));
 
     await Promise.all([
       csSetRemote('records', state.records),
@@ -5354,6 +6555,7 @@ async function restoreFromAutoBackup(key){
       csSetRemote('rotation_groups', rotationGroups),
       csSetRemote('delegate_loans', delegateLoans),
       csSetRemote('custom_schedules', customSchedules),
+      csSetRemote('realloc_plan', reallocPlan),
       csSetRemote('deleted_ids', []),
     ]);
     try{ sessionStorage.setItem('faran_skip_next_pull', '1'); }catch(e){}
@@ -5373,6 +6575,7 @@ const CS_KEY_MAP = {
   [ROTATION_GROUPS_KEY]: 'rotation_groups',
   [DELEGATE_LOANS_KEY]: 'delegate_loans',
   [CUSTOM_SCHEDULES_KEY]: 'custom_schedules',
+  [REALLOC_KEY]: 'realloc_plan',
   [DELETED_IDS_KEY]: 'deleted_ids',
 };
 
@@ -5421,6 +6624,7 @@ function importBackup(file){
         if(backup.data[ROTATION_GROUPS_KEY] != null) rotationGroups = JSON.parse(backup.data[ROTATION_GROUPS_KEY]).map(normalizeRotationGroup);
         if(backup.data[DELEGATE_LOANS_KEY] != null) delegateLoans = JSON.parse(backup.data[DELEGATE_LOANS_KEY]);
         if(backup.data[CUSTOM_SCHEDULES_KEY] != null) customSchedules = JSON.parse(backup.data[CUSTOM_SCHEDULES_KEY]);
+        if(backup.data[REALLOC_KEY] != null) reallocPlan = JSON.parse(backup.data[REALLOC_KEY]);
       }catch(e){
         alert('فایل پشتیبان خونده شد ولی توی تبدیل بعضی بخش‌ها خطا داد: ' + e.message + '\nبقیهٔ بازیابی ادامه پیدا می‌کنه.');
       }
