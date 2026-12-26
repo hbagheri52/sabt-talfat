@@ -811,7 +811,12 @@ const PHONES_KEY = 'faran_person_phones_v1';
 /* سرورِ داده روی Firestore (همان سروری که کارت جوجه/تلفات/آب استفاده می‌کنند و در ایران بدون VPN باز می‌شود) */
 const FB_PROJECT_ID = 'farm2020-f56ec';
 const FB_API_KEY = 'AIzaSyDzcy6xdx4uPgcfs3-ATt4vTnupxeo8lCk';
-const FB_URL = `https://firestore.googleapis.com/v1/projects/${FB_PROJECT_ID}/databases/(default)/documents`;
+// firestore.googleapis.com از ایران معمولاً باز نمی‌شود؛ اول از پراکسی کلودفلر (همان پراکسی کارت جوجه) امتحان می‌کنیم، بعد مستقیم
+const FB_URLS = [
+  `https://morghdari-talfat-clhl92.freebuff.site/fb/v1/projects/${FB_PROJECT_ID}/databases/(default)/documents`,
+  `https://morghdari-talfat-clhl92-preview.freebuff.site/fb/v1/projects/${FB_PROJECT_ID}/databases/(default)/documents`,
+  `https://firestore.googleapis.com/v1/projects/${FB_PROJECT_ID}/databases/(default)/documents`
+];
 const CS_FARM = 'QANAT_FARAN';
 function csDocId(key){ return `${CS_FARM}_${key}`.replace(/[^a-zA-Z0-9_-]/g, '_'); }
 let csLastError = false;
@@ -883,17 +888,21 @@ async function flushPendingSync(){
 }
 
 async function csGetRemote(key){
-  try{
-    const r = await fetch(`${FB_URL}/kv_store/${csDocId(key)}?key=${FB_API_KEY}`, {
-      cache: 'no-store',
-      signal: AbortSignal.timeout(9000)
-    });
-    if(!r.ok) return null;
-    const d = await r.json();
-    const raw = d && d.fields && d.fields.value && d.fields.value.stringValue;
-    if(raw === undefined || raw === null) return null;
-    try{ return JSON.parse(raw); }catch(e){ return raw; }
-  }catch(e){ return null; }
+  for(const base of FB_URLS){
+    try{
+      const r = await fetch(`${base}/kv_store/${csDocId(key)}?key=${FB_API_KEY}`, {
+        cache: 'no-store',
+        signal: AbortSignal.timeout(8000)
+      });
+      if(r.status === 404) return null;
+      if(!r.ok) continue;
+      const d = await r.json();
+      const raw = d && d.fields && d.fields.value && d.fields.value.stringValue;
+      if(raw === undefined || raw === null) return null;
+      try{ return JSON.parse(raw); }catch(e){ return raw; }
+    }catch(e){}
+  }
+  return null;
 }
 
 async function csSetRemote(key, value, silent, useKeepalive){
@@ -910,19 +919,25 @@ async function csSetRemote(key, value, silent, useKeepalive){
     }
     // keepalive فقط برای ذخیره‌های کوچک (زیر ۶۰ کیلوبایت) — مرورگرها برای مجموع درخواست‌های keepalive سقف حجمی دارند
     const wantKeepalive = useKeepalive !== false && serialized.length < 60000;
-    const r = await fetch(`${FB_URL}/kv_store/${csDocId(key)}?key=${FB_API_KEY}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        fields: {
-          value: { stringValue: serialized },
-          updated_at: { stringValue: new Date().toISOString() }
-        }
-      }),
-      signal: AbortSignal.timeout(9000),
-      keepalive: wantKeepalive
+    const body = JSON.stringify({
+      fields: {
+        value: { stringValue: serialized },
+        updated_at: { stringValue: new Date().toISOString() }
+      }
     });
-    const ok = r.ok;
+    let ok = false;
+    for(const base of FB_URLS){
+      try{
+        const r = await fetch(`${base}/kv_store/${csDocId(key)}?key=${FB_API_KEY}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body,
+          signal: AbortSignal.timeout(8000),
+          keepalive: wantKeepalive && base === FB_URLS[0]
+        });
+        if(r.ok){ ok = true; break; }
+      }catch(e){}
+    }
     if(ok) clearPendingSync(key);
     if(!silent) showCloudStatus(ok);
     return ok;
