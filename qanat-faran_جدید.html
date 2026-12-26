@@ -811,9 +811,10 @@ const PHONES_KEY = 'faran_person_phones_v1';
 /* سرورِ داده روی Firestore (همان سروری که کارت جوجه/تلفات/آب استفاده می‌کنند و در ایران بدون VPN باز می‌شود) */
 const FB_PROJECT_ID = 'farm2020-f56ec';
 const FB_API_KEY = 'AIzaSyDzcy6xdx4uPgcfs3-ATt4vTnupxeo8lCk';
-// مثل «کارت جوجه»: فقط Firestore مستقیم (بدون VPN و بدون سرور واسطه یا Supabase)
+// مثل «کارت جوجه»: Firestore مستقیم؛ و اگر از ایران بسته بود، از راه سرور واسطهٔ خودمان
 const FB_URLS = [
-  `https://firestore.googleapis.com/v1/projects/${FB_PROJECT_ID}/databases/(default)/documents`
+  `https://firestore.googleapis.com/v1/projects/${FB_PROJECT_ID}/databases/(default)/documents`,
+  `https://morghdari-talfat-clhl92.freebuff.site/fb/v1/projects/${FB_PROJECT_ID}/databases/(default)/documents`
 ];
 const CS_FARM = 'QANAT_FARAN';
 function csDocId(key){ return `${CS_FARM}_${key}`.replace(/[^a-zA-Z0-9_-]/g, '_'); }
