@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>تست اتصال ۶ — قنات فران</title>
+<style>
+body{font-family:Tahoma,sans-serif;background:#eef5ef;color:#123;margin:0;padding:12px;line-height:1.6}
+h2{margin:0 0 6px;font-size:19px}
+p.note{color:#456;font-size:13px;margin:0 0 10px}
+table{width:100%;border-collapse:collapse;background:#fff;border-radius:10px;overflow:hidden;font-size:13px}
+td,th{padding:5px 6px;border-bottom:1px solid #dde6df;text-align:right}
+th{background:#1c6b3a;color:#fff;font-size:12px}
+.ok{color:#15803d;font-weight:bold}
+.bad{color:#b91c1c;font-weight:bold}
+.wait{color:#777}
+#sum{margin-top:10px;font-weight:bold;font-size:15px}
+</style>
+</head>
+<body>
+<h2>تست اتصال ۶ — قنات فران</h2>
+<p class="note">تست واقعیِ ذخیره و خواندن از سرورها، همان‌طور که خود برنامه انجام می‌دهد. VPN را خاموش کن، چند ثانیه صبر کن و اسکرین‌شات بگیر.</p>
+<table id="t">
+<tr><th>تست</th><th>نتیجه</th><th>زمان</th></tr>
+</table>
+<div id="sum"></div>
+<script>
+const SB='https://hrjgokonpyunhxlpbhqv.supabase.co';
+const SBK='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imhyamdva29ucHl1bmh4bHBiaHF2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzg0MTM2MzUsImV4cCI6MjA5Mzk4OTYzNX0.vvy9g2kbYEFkNYHwWgi-xf3xQBeMYVcZOYRKGjMFUl8';
+const WK='https://morghdari-talfat-clhl92.freebuff.site';
+const FB='https://firestore.googleapis.com/v1/projects/farm2020-f56ec/databases/(default)/documents';
+const FBK='AIzaSyDzcy6xdx4uPgcfs3-ATt4vTnupxeo8lCk';
+const TESTKEY='diag6_'+Date.now();
+
+const table=document.getElementById('t');
+function mk(n){const tr=document.createElement('tr');tr.innerHTML=`<td>${n}</td><td class="wait">...</td><td>-</td>`;table.appendChild(tr);return tr;}
+async function run(name,fn){
+  const tr=mk(name),t0=performance.now();
+  let ok=false,txt='';
+  try{ const res=await fn(); ok=res.ok; txt=res.txt; }
+  catch(e){ txt=(e&&(e.name==='TimeoutError'||e.name==='AbortError'))?'تایم‌اوت':('خطا: '+(e&&e.message?e.message:e)); }
+  tr.children[1].className=ok?'ok':'bad';
+  tr.children[1].textContent=(ok?'✅ ':'❌ ')+txt;
+  tr.children[2].textContent=((performance.now()-t0)/1000).toFixed(1);
+  return ok;
+}
+const getSb=(base)=>async()=>{
+  const r=await fetch(`${base}/rest/v1/kv_store?farm=eq.qanat_faran&key=eq.records&select=key&limit=1&updated_at=lte.${encodeURIComponent(new Date(Date.now()+86400000).toISOString())}`,
+    {headers:{'apikey':SBK,'Authorization':'Bearer '+SBK},cache:'no-store',signal:AbortSignal.timeout(8000)});
+  if(!r.ok) return {ok:false,txt:'HTTP '+r.status};
+  const d=await r.json();
+  return {ok:true,txt:'HTTP '+r.status+' ('+d.length+' ردیف)'};
+};
+const postSb=(base)=>async()=>{
+  const r=await fetch(`${base}/rest/v1/kv_store`,{
+    method:'POST',
+    headers:{'apikey':SBK,'Authorization':'Bearer '+SBK,'Content-Type':'application/json','Prefer':'resolution=merge-duplicates'},
+    body:JSON.stringify({farm:'qanat_faran',key:TESTKEY,value:'"ok"',updated_at:new Date().toISOString()}),
+    signal:AbortSignal.timeout(8000)
+  });
+  return {ok:r.ok||r.status===201,txt:'HTTP '+r.status};
+};
+const getFb=(base)=>async()=>{
+  const r=await fetch(`${base}/kv_store/QANAT_FARAN_records?key=${FBK}`,{cache:'no-store',signal:AbortSignal.timeout(8000)});
+  if(!r.ok) return {ok:false,txt:'HTTP '+r.status};
+  return {ok:true,txt:'HTTP '+r.status};
+};
+const ping=(u)=>async()=>{
+  await fetch(u,{mode:'no-cors',cache:'no-store',signal:AbortSignal.timeout(6000)});
+  return {ok:true,txt:'باز'};
+};
+
+const tests=[
+  ['سوپابیس مستقیم — خواندن',getSb(SB)],
+  ['سوپابیس مستقیم — نوشتن',postSb(SB)],
+  ['سوپابیس از کارت جوجه — خواندن',getSb(WK+'/sb')],
+  ['سوپابیس از کارت جوجه — نوشتن',postSb(WK+'/sb')],
+  ['فایراستور مستقیم — خواندن',getFb(FB)],
+  ['فایراستور از کارت جوجه — خواندن',getFb(WK+'/fb'+FB.replace('https://firestore.googleapis.com',''))],
+  ['کارت جوجه — صفحه اصلی',ping(WK+'/')],
+  ['supabase.co — فقط باز بودن',ping('https://supabase.co/')],
+  ['hrjgokonpyunhxlpbhqv.supabase.co — فقط باز بودن',ping(SB+'/rest/v1/')],
+  ['firestore.googleapis.com — فقط باز بودن',ping('https://firestore.googleapis.com/')]
+];
+Promise.all(tests.map(([n,f])=>run(n,f))).then(r=>{
+  document.getElementById('sum').textContent=`موفق: ${r.filter(Boolean).length} از ${r.length}`;
+});
+</script>
+</body>
+</html>
