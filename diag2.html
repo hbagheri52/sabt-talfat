@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>تست اتصال ۲ — قنات فران</title>
+<style>
+body{font-family:Tahoma,sans-serif;background:#eef5ef;color:#123;margin:0;padding:18px;line-height:1.9}
+h2{margin:0 0 8px}
+p.note{color:#456;font-size:14px;margin:0 0 12px}
+table{width:100%;border-collapse:collapse;background:#fff;border-radius:12px;overflow:hidden;font-size:14px}
+td,th{padding:8px 6px;border-bottom:1px solid #dde6df;text-align:right}
+th{background:#1c6b3a;color:#fff;font-size:13px}
+.ok{color:#15803d;font-weight:bold}
+.bad{color:#b91c1c;font-weight:bold}
+.wait{color:#777}
+#sum{margin-top:14px;font-weight:bold}
+</style>
+</head>
+<body>
+<h2>تست اتصال ۲ — قنات فران</h2>
+<p class="note">این بار سرویس‌های جایگزین را امتحان می‌کنیم. چند ثانیه صبر کن. از نتیجه اسکرین‌شات بگیر.</p>
+<table id="t">
+<tr><th>تست</th><th>نتیجه</th><th>زمان</th></tr>
+</table>
+<div id="sum"></div>
+<script>
+const JS_ID='-lVq5iosD9eihl';
+const JS_KEY='qSgAGf1FHia3usk0x60E3-JhdBUy-2CP';
+const FS='https://firestore.googleapis.com/v1/projects/farm2020-f56ec/databases/(default)/documents';
+const results=[];
+function addRow(name){
+  const tr=document.createElement('tr');
+  tr.innerHTML=`<td>${name}</td><td class="wait">در حال تست...</td><td>-</td>`;
+  document.getElementById('t').appendChild(tr);
+  return {tr,cell:tr.children[1],time:tr.children[2]};
+}
+async function run(name,fn){
+  const o=addRow(name);
+  const t0=performance.now();
+  try{
+    const msg=await fn();
+    const ms=performance.now()-t0;
+    if(msg===true){ o.cell.className='ok'; o.cell.textContent='✅ جواب داد'; results.push(true); }
+    else { o.cell.className='bad'; o.cell.textContent='❌ '+msg; results.push(false); }
+    o.time.textContent=(ms/1000).toFixed(1)+' ثانیه';
+  }catch(e){
+    const ms=performance.now()-t0;
+    let msg=(e&&(e.name==='TimeoutError'||e.name==='AbortError'))?'تایم‌اوت (جواب نداد)':'خطای شبکه';
+    o.cell.className='bad'; o.cell.textContent='❌ '+msg; results.push(false);
+    o.time.textContent=(ms/1000).toFixed(1)+' ثانیه';
+  }
+}
+const tasks=[
+  run('MantleDB — نوشتن', async()=>{
+    const r=await fetch('https://mantledb.sh/v2/qanatfaran/diag-mobile',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({t:Date.now()}),signal:AbortSignal.timeout(12000)});
+    return r.ok ? true : 'HTTP '+r.status;
+  }),
+  run('MantleDB — خواندن', async()=>{
+    const r=await fetch('https://mantledb.sh/v2/qanatfaran/diag-mobile',{cache:'no-store',signal:AbortSignal.timeout(12000)});
+    if(!r.ok) return 'HTTP '+r.status;
+    const j=await r.json();
+    return (j && j.t) ? true : 'جواب خالی';
+  }),
+  run('jsonstorage.com — نوشتن', async()=>{
+    const r=await fetch('https://jsonstorage.com/'+JS_ID,{method:'PUT',headers:{'Content-Type':'application/json','X-Bin-Key':JS_KEY},body:JSON.stringify({t:Date.now()}),signal:AbortSignal.timeout(12000)});
+    return r.ok ? true : 'HTTP '+r.status;
+  }),
+  run('jsonstorage.com — خواندن', async()=>{
+    const r=await fetch('https://jsonstorage.com/'+JS_ID,{cache:'no-store',signal:AbortSignal.timeout(12000)});
+    if(!r.ok) return 'HTTP '+r.status;
+    const j=await r.json();
+    return (j && j.t) ? true : 'جواب خالی';
+  }),
+  run('allorigins → Firestore (خواندن)', async()=>{
+    const target=encodeURIComponent(`${FS}/kv_store/QANAT_FARAN_selftest2?key=AIzaSyDzcy6xdx4uPgcfs3-ATt4vTnupxeo8lCk`);
+    const r=await fetch(`https://api.allorigins.win/raw?url=${target}`,{signal:AbortSignal.timeout(15000)});
+    if(!r.ok) return 'HTTP '+r.status;
+    const t=await r.text();
+    return t.includes('selftest2') ? true : 'جواب نامعتبر';
+  })
+];
+Promise.all(tasks).then(()=>{
+  const n=results.filter(Boolean).length;
+  document.getElementById('sum').textContent = n>0 ? `✅ ${n} تست جواب داد` : '❌ هیچ‌کدام جواب نداد';
+});
+</script>
+</body>
+</html>
