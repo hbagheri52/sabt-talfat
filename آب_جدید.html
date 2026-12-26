@@ -520,12 +520,11 @@ if('serviceWorker' in navigator){
 <script>
 /* ═══ همون زیرساخت شبکه‌ای که در ثبت_تلفات.html و کارت_جوجه.html استفاده شده — برای هماهنگی با همون داده ═══ */
 const CF_URL='';
-const SB_URL='';
+const SB_URL='https://hrjgokonpyunhxlpbhqv.supabase.co';
 const SB_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imhyamdva29ucHl1bmh4bHBiaHF2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzg0MTM2MzUsImV4cCI6MjA5Mzk4OTYzNX0.vvy9g2kbYEFkNYHwWgi-xf3xQBeMYVcZOYRKGjMFUl8';
 const FB_PROJECT_ID='farm2020-f56ec';
 const FB_API_KEY='AIzaSyDzcy6xdx4uPgcfs3-ATt4vTnupxeo8lCk';
-const FB_URL=`https://firestore.googleapis.com/v1/projects/${FB_PROJECT_ID}/databases/(default)/documents`;
-
+// ذخیره‌ی اصلی بدون VPN: Supabase مستقیم
 let FARM='',PERIOD_ID='',PERIOD_CODE='',PERIOD_START='';
 // اسمِ کسی که با همین گوشی ثبت می‌زنه — یه‌بار پرسیده می‌شه و روی خودِ گوشی می‌مونه، تا معلوم باشه هر ثبت/تغییری رو کی انجام داده
 let OPERATOR_NAME='';
@@ -578,8 +577,8 @@ async function checkConnection(){
     // نیست. یعنی این نشونه‌ی «آنلاین/آفلاین» می‌تونست کاملاً واقعیت رو برعکس نشون بده: «آفلاین» درحالی‌که
     // CF_URL (که واقعاً باهاش کار می‌کنیم) سالم بود، یا برعکس. حالا CF_URL رو تست می‌کنیم — همونی که واقعاً
     // پایه‌ی اصلیِ ذخیره‌سازیه و بدونِ وی‌پی‌ان کار می‌کنه.
-    const r=await fetch(`${FB_URL}/kv_store?key=${FB_API_KEY}&pageSize=1`,{
-      cache:'no-store',signal:AbortSignal.timeout(6000)});
+    const r=await fetch(`${SB_URL}/rest/v1/kv_store?limit=1`,{
+      headers:{'apikey':SB_KEY,'Authorization':'Bearer '+SB_KEY},cache:'no-store',signal:AbortSignal.timeout(6000)});
     // هر پاسخی از خودِ سرور (حتی خطای مجوز/فرمت) یعنی واقعاً بهش وصل شدیم — فقط قطعی/تایم‌اوت یعنی آفلاین
     setConnBadge('online','آنلاین');
     _connChecking=false;
@@ -662,29 +661,27 @@ function todayJalaliStr(){
   return `${jd[0]}/${String(jd[1]).padStart(2,'0')}/${String(jd[2]).padStart(2,'0')}`;
 }
 
-/* ═══ Firebase (اول امتحان می‌شه، سریع‌تر و مطمئن‌تر) ═══ */
-function fbDocId(k){return `${FARM}_${k}`.replace(/[^a-zA-Z0-9_-]/g,'_');}
-async function fbGet(k){
+/* ═══ Supabase مستقیم (بدون VPN) ═══ */
+async function sbGet(k){
+  if(!FARM||!SB_URL)return null;
   try{
-    const r=await fetch(`${FB_URL}/kv_store/${fbDocId(k)}?key=${FB_API_KEY}`,{signal:AbortSignal.timeout(8000)});
-    if(r.status===404)return'NOT_FOUND'; // تأییدشده: چیزی اونجا نیست (نه اینکه نتونستیم بپرسیم)
-    if(!r.ok)return null; // نامشخص — نمی‌دونیم واقعاً خالیه یا فقط ارتباط برقرار نشد
+    const r=await fetch(`${SB_URL}/rest/v1/kv_store?farm=eq.${encodeURIComponent(FARM)}&key=eq.${encodeURIComponent(k)}&select=value,updated_at&limit=1`,{headers:{'apikey':SB_KEY,'Authorization':'Bearer '+SB_KEY},signal:AbortSignal.timeout(15000)});
+    if(!r.ok)return null;
     const d=await r.json();
-    const raw=d.fields&&d.fields.value&&d.fields.value.stringValue;
-    if(raw===undefined)return'NOT_FOUND';
-    const updatedAt=(d.fields&&d.fields.updated_at&&d.fields.updated_at.stringValue)||null;
-    return{value:JSON.parse(raw),updatedAt};
+    if(!Array.isArray(d)||!d.length)return null;
+    if(d[0].value===null||d[0].value===undefined)return'NOT_FOUND';
+    return{value:d[0].value,updatedAt:d[0].updated_at};
   }catch{return null;}
 }
-async function fbSet(k,v){
+async function sbSet(k,v){
+  if(!FARM||!SB_URL)return false;
   try{
-    const r=await fetch(`${FB_URL}/kv_store/${fbDocId(k)}?key=${FB_API_KEY}`,{
-      method:'PATCH',
-      headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({fields:{value:{stringValue:JSON.stringify(v)},updated_at:{stringValue:new Date().toISOString()}}}),
-      signal:AbortSignal.timeout(8000)
-    });
-    return r.ok;
+    const r=await fetch(`${SB_URL}/rest/v1/kv_store`,{method:'POST',headers:{'apikey':SB_KEY,'Authorization':'Bearer '+SB_KEY,'Content-Type':'application/json','Prefer':'resolution=merge-duplicates,return=minimal'},body:JSON.stringify({farm:FARM,key:k,value:v,updated_at:new Date().toISOString()}),signal:AbortSignal.timeout(30000)});
+    if(r.status===409){
+      const r2=await fetch(`${SB_URL}/rest/v1/kv_store?farm=eq.${encodeURIComponent(FARM)}&key=eq.${encodeURIComponent(k)}`,{method:'PATCH',headers:{'apikey':SB_KEY,'Authorization':'Bearer '+SB_KEY,'Content-Type':'application/json','Prefer':'return=minimal'},body:JSON.stringify({value:v,updated_at:new Date().toISOString()}),signal:AbortSignal.timeout(30000)});
+      return r2.ok||r2.status===204;
+    }
+    return r.ok||r.status===204;
   }catch{return false;}
 }
 
@@ -709,7 +706,7 @@ async function fetchFreshGet(url,opts){
 }
 async function cfGetFresh(k,ms){
   try{
-    const fb=await fbGet(k);
+    const fb=await sbGet(k);
     if(fb&&fb.value!==undefined&&fb.value!==null){
       try{localStorage.setItem(k,JSON.stringify(fb.value));}catch{}
       return fb.value;
@@ -785,7 +782,7 @@ function raceAnySuccess(promises){
 // هر جایی که قراره این داده رو داشته باشه (یا الان داره، یا قطعاً شکست خورده و باید بعداً دوباره تلاش بشه).
 async function cfSet(k,v){
   try{localStorage.setItem(k,JSON.stringify(v));}catch{}
-  const ok=await fbSet(k,v);
+  const ok=await sbSet(k,v);
   if(ok&&PERIOD_ID&&(k===`e_${PERIOD_ID}`||k===`waterlog_${PERIOD_ID}`||k===`waterCfg_${PERIOD_ID}`))scheduleWaterServerBackup();
   if(!ok){
     toast(`⚠️ ذخیره روی سرور ناموفق بود — فقط روی گوشی ذخیره شد`,7000);
@@ -819,54 +816,37 @@ async function findPeriodByCode(code){
   const target=String(code||'').trim().toUpperCase();
   if(!target) return null;
   window.__fpbStatus=null; window.__fpbErr=null;
-  // تلاش ۱: خواندن مستقیم سند periods مزرعه‌ی اصلی
   try{
-    const r=await fetch(`${FB_URL}/kv_store/FARM2020_periods?key=${FB_API_KEY}`,{signal:AbortSignal.timeout(15000)});
+    const r=await fetch(`${SB_URL}/rest/v1/kv_store?farm=eq.FARM2020&key=eq.periods&select=value&limit=1`,{headers:{'apikey':SB_KEY,'Authorization':'Bearer '+SB_KEY},signal:AbortSignal.timeout(15000)});
     if(r.ok){
       const d=await r.json();
-      const raw=d.fields&&d.fields.value&&d.fields.value.stringValue;
-      if(raw){
-        const periods=JSON.parse(raw);
-        if(Array.isArray(periods)){
-          const p=periods.find(x=>
-            (x.code&&String(x.code).toUpperCase()===target)||
-            (x.name&&String(x.name).toUpperCase()===target)||
-            (x.id&&String(x.id).toUpperCase()===target)
-          );
-          if(p) return {period:p,farm:'FARM2020'};
-        }
+      const periods=Array.isArray(d)&&d.length?d[0].value:null;
+      if(Array.isArray(periods)){
+        const p=periods.find(x=>
+          (x.code&&String(x.code).toUpperCase()===target)||
+          (x.name&&String(x.name).toUpperCase()===target)||
+          (x.id&&String(x.id).toUpperCase()===target)
+        );
+        if(p) return {period:p,farm:'FARM2020'};
       }
     } else { window.__fpbStatus=r.status; }
   }catch(e){ window.__fpbErr=String(e); }
-  // تلاش ۲: لیست کامل
-  let pageToken=null;
   try{
-    do{
-      let url=`${FB_URL}/kv_store?key=${FB_API_KEY}&pageSize=300`;
-      if(pageToken) url+='&pageToken='+encodeURIComponent(pageToken);
-      const r=await fetch(url,{signal:AbortSignal.timeout(20000)});
-      if(!r.ok){ window.__fpbStatus=r.status; break; }
+    const r=await fetch(`${SB_URL}/rest/v1/kv_store?key=eq.periods&select=farm,value`,{headers:{'apikey':SB_KEY,'Authorization':'Bearer '+SB_KEY},signal:AbortSignal.timeout(20000)});
+    if(r.ok){
       const d=await r.json();
-      const docs=d.documents||[];
-      for(const doc of docs){
-        const id=(doc.name||'').split('/').pop();
-        if(!id||!id.endsWith('_periods')) continue;
-        const farm=id.replace(/_periods$/,'');
-        try{
-          const raw=doc.fields&&doc.fields.value&&doc.fields.value.stringValue;
-          if(!raw) continue;
-          const periods=JSON.parse(raw);
-          if(!Array.isArray(periods)) continue;
-          const p=periods.find(x=>
-            (x.code&&String(x.code).toUpperCase()===target)||
-            (x.name&&String(x.name).toUpperCase()===target)||
-            (x.id&&String(x.id).toUpperCase()===target)
-          );
-          if(p) return {period:p,farm:farm};
-        }catch{}
+      for(const row of (d||[])){
+        const farm=row.farm;
+        const periods=row.value;
+        if(!Array.isArray(periods)) continue;
+        const p=periods.find(x=>
+          (x.code&&String(x.code).toUpperCase()===target)||
+          (x.name&&String(x.name).toUpperCase()===target)||
+          (x.id&&String(x.id).toUpperCase()===target)
+        );
+        if(p) return {period:p,farm:farm};
       }
-      pageToken=d.nextPageToken||null;
-    }while(pageToken);
+    } else { window.__fpbStatus=r.status; }
   }catch(e){ window.__fpbErr=String(e); }
   return null;
 }
@@ -1014,12 +994,12 @@ async function autoServerBackupWater(){
     if(JSON.stringify(snap).length>900000)return; // بزرگ‌تر از حد مجاز سند سرور
     let idx=0;try{idx=Number(localStorage.getItem(_srvBakIdxKey())||0)||0;}catch{}
     idx=((idx%SRV_BAK_SLOTS)+SRV_BAK_SLOTS)%SRV_BAK_SLOTS;
-    const ok=await fbSet(`${SRV_BAK_PREFIX}_${PERIOD_ID}_${idx}`,snap);
+    const ok=await sbSet(`${SRV_BAK_PREFIX}_${PERIOD_ID}_${idx}`,snap);
     if(ok)try{_srvBakLast=Date.now();localStorage.setItem(_srvBakIdxKey(),String((idx+1)%SRV_BAK_SLOTS));localStorage.setItem(`srvBakLast_${SRV_BAK_PREFIX}_${PERIOD_ID}`,snap._savedAt);}catch{}
   }catch(e){console.warn('server backup failed',e);}
 }
 async function _latestServerBackupWater(){
-  const res=await Promise.all(_srvBakKeys().map(async k=>{try{const r=await fbGet(k);return r&&r.value?r.value:null;}catch{return null;}}));
+  const res=await Promise.all(_srvBakKeys().map(async k=>{try{const r=await sbGet(k);return r&&r.value?r.value:null;}catch{return null;}}));
   const valid=res.filter(x=>x&&x._type==='water-server-backup'&&Array.isArray(x.entries)&&Array.isArray(x.log));
   if(!valid.length)return null;
   valid.sort((a,b)=>String(b._savedAt||'').localeCompare(String(a._savedAt||'')));
