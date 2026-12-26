@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>تست اتصال ۵ — قنات فران</title>
+<style>
+body{font-family:Tahoma,sans-serif;background:#eef5ef;color:#123;margin:0;padding:12px;line-height:1.6}
+h2{margin:0 0 6px;font-size:19px}
+p.note{color:#456;font-size:13px;margin:0 0 10px}
+table{width:100%;border-collapse:collapse;background:#fff;border-radius:10px;overflow:hidden;font-size:13px}
+td,th{padding:5px 6px;border-bottom:1px solid #dde6df;text-align:right}
+th{background:#1c6b3a;color:#fff;font-size:12px}
+.ok{color:#15803d;font-weight:bold}
+.bad{color:#b91c1c;font-weight:bold}
+.wait{color:#777}
+#sum{margin-top:10px;font-weight:bold;font-size:15px}
+</style>
+</head>
+<body>
+<h2>تست اتصال ۵ — قنات فران</h2>
+<p class="note">باز بودن دامنه‌های Google و Firebase و چند سرویس دیگر را می‌سنجیم. چند ثانیه صبر کن و اسکرین‌شات بگیر.</p>
+<table id="t">
+<tr><th>آدرس</th><th>نتیجه</th><th>زمان</th></tr>
+</table>
+<div id="sum"></div>
+<script>
+const TARGETS=[
+  ['www.googleapis.com','https://www.googleapis.com/'],
+  ['fonts.googleapis.com','https://fonts.googleapis.com/css2?family=Vazirmatn'],
+  ['script.google.com','https://script.google.com/'],
+  ['docs.google.com','https://docs.google.com/'],
+  ['drive.google.com','https://drive.google.com/'],
+  ['googleusercontent.com','https://www.google.com/images/branding/googlelogo/1x/googlelogo_color_272x92dp.png'],
+  ['gstatic.com','https://www.gstatic.com/generate_204'],
+  ['farm2020-f56ec.firebaseio.com','https://farm2020-f56ec.firebaseio.com/.json?shallow=true'],
+  ['farm2020-f56ec-default-rtdb.firebaseio.com','https://farm2020-f56ec-default-rtdb.firebaseio.com/.json?shallow=true'],
+  ['test.firebasedatabase.app','https://test.firebasedatabase.app/.json?shallow=true'],
+  ['storage.googleapis.com','https://storage.googleapis.com/'],
+  ['api.telegram.org','https://api.telegram.org/'],
+  ['ntfy.sh','https://ntfy.sh/'],
+  ['api.jsonbin.io','https://api.jsonbin.io/v3/'],
+  ['supabase.co','https://supabase.co/'],
+  ['eitaa.com','https://eitaa.com/'],
+  ['rubika.ir','https://rubika.ir/'],
+  ['aparat.com','https://www.aparat.com/']
+];
+const table=document.getElementById('t');
+function mk(n){const tr=document.createElement('tr');tr.innerHTML=`<td>${n}</td><td class="wait">...</td><td>-</td>`;table.appendChild(tr);return tr;}
+async function one(u,tr){
+  const t0=performance.now();
+  let ok=false,msg='';
+  try{ await fetch(u,{mode:'no-cors',cache:'no-store',signal:AbortSignal.timeout(7000)}); ok=true; }
+  catch(e){ msg=(e&&(e.name==='TimeoutError'||e.name==='AbortError'))?'تایم‌اوت':'بسته'; }
+  tr.children[1].className=ok?'ok':'bad';
+  tr.children[1].textContent=ok?'✅ باز':'❌ '+msg;
+  tr.children[2].textContent=((performance.now()-t0)/1000).toFixed(1);
+  return ok;
+}
+const trs=TARGETS.map(([n])=>mk(n));
+Promise.all(TARGETS.map(([n,u],i)=>one(u,trs[i]))).then(r=>{
+  const c=r.filter(Boolean).length;
+  document.getElementById('sum').textContent=`باز: ${c} از ${r.length}`;
+});
+</script>
+</body>
+</html>
