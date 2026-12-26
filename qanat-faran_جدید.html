@@ -818,6 +818,10 @@ const FB_URLS = [
   `https://morghdari-talfat-clhl92-preview.freebuff.site/fb/v1/projects/${FB_PROJECT_ID}/databases/(default)/documents`
 ];
 const CS_FARM = 'QANAT_FARAN';
+/* سرور Supabase — همان سروری که «کارت جوجه» استفاده می‌کند (دامنه‌اش از ایران/گوشی باز است) */
+const SB_PROJECT = 'https://hrjgokonpyunhxlpbhqv.supabase.co';
+const SB_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imhyamdva29ucHl1bmh4bHBiaHF2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzg0MTM2MzUsImV4cCI6MjA5Mzk4OTYzNX0.vvy9g2kbYEFkNYHwWgi-xf3xQBeMYVcZOYRKGjMFUl8';
+const SB_FARM = 'qanat_faran';
 function csDocId(key){ return `${CS_FARM}_${key}`.replace(/[^a-zA-Z0-9_-]/g, '_'); }
 let csLastError = false;
 // شمارندهٔ ذخیره‌های در حال انجام روی سرور — تا وقتی صفر نشده، اگه کاربر بخواد از صفحه خارج بشه
@@ -888,7 +892,7 @@ async function flushPendingSync(){
 }
 
 async function csGetRemote(key){
-  // همهٔ مسیرها را هم‌زمان امتحان می‌کنیم — هر کدام اول جواب داد، همان استفاده می‌شود
+  // همهٔ مسیرها را هم‌زمان امتحان می‌کنیم — اولین جوابِ غیرخالی برنده است؛ اگر همه خالی/خطا بودند، null
   const attempt = async (base) => {
     const r = await fetch(`${base}/kv_store/${csDocId(key)}?key=${FB_API_KEY}`, {
       cache: 'no-store',
@@ -901,12 +905,30 @@ async function csGetRemote(key){
     if(raw === undefined || raw === null) return null;
     try{ return JSON.parse(raw); }catch(e){ return raw; }
   };
+  const sbAttempt = async () => {
+    // پارامتر updated_at=lte.<آینده> فقط برای این است که آدرس هر بار فرق کند و کش نشود
+    const future = encodeURIComponent(new Date(Date.now() + 86400000).toISOString());
+    const u = `${SB_PROJECT}/rest/v1/kv_store?farm=eq.${SB_FARM}&key=eq.${encodeURIComponent(key)}&select=value&limit=1&updated_at=lte.${future}`;
+    const r = await fetch(u, {
+      headers: { 'apikey': SB_ANON_KEY, 'Authorization': 'Bearer ' + SB_ANON_KEY },
+      cache: 'no-store',
+      signal: AbortSignal.timeout(10000)
+    });
+    if(!r.ok) throw new Error('sb ' + r.status);
+    const d = await r.json();
+    if(!d || !d.length) return null;
+    const raw = d[0].value;
+    if(raw === undefined || raw === null) return null;
+    try{ return JSON.parse(raw); }catch(e){ return raw; }
+  };
+  const attempts = FB_URLS.map(base => () => attempt(base)).concat([sbAttempt]);
   return new Promise((resolve) => {
-    let left = FB_URLS.length, finished = false;
-    FB_URLS.forEach(base => {
-      attempt(base).then(v => {
+    let left = attempts.length, finished = false;
+    attempts.forEach(fn => {
+      fn().then(v => {
         if(finished) return;
-        finished = true; resolve(v);
+        if(v !== null && v !== undefined){ finished = true; resolve(v); return; }
+        if(--left === 0){ finished = true; resolve(null); }
       }).catch(() => {
         if(finished) return;
         if(--left === 0){ finished = true; resolve(null); }
@@ -935,21 +957,37 @@ async function csSetRemote(key, value, silent, useKeepalive){
         updated_at: { stringValue: new Date().toISOString() }
       }
     });
-    // همهٔ مسیرها را هم‌زمان امتحان می‌کنیم — هر کدام اول جواب داد، ذخیره انجام شده
+    const tryBase = async (base) => {
+      const r = await fetch(`${base}/kv_store/${csDocId(key)}?key=${FB_API_KEY}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body,
+        signal: AbortSignal.timeout(12000),
+        keepalive: wantKeepalive
+      });
+      return r.ok;
+    };
+    const sbSet = async () => {
+      const r = await fetch(`${SB_PROJECT}/rest/v1/kv_store`, {
+        method: 'POST',
+        headers: {
+          'apikey': SB_ANON_KEY,
+          'Authorization': 'Bearer ' + SB_ANON_KEY,
+          'Content-Type': 'application/json',
+          'Prefer': 'resolution=merge-duplicates'
+        },
+        body: JSON.stringify({ farm: SB_FARM, key, value: serialized, updated_at: new Date().toISOString() }),
+        signal: AbortSignal.timeout(12000),
+        keepalive: wantKeepalive
+      });
+      return r.ok || r.status === 201;
+    };
+    const attempts = FB_URLS.map(base => () => tryBase(base)).concat([sbSet]);
+    // همهٔ مسیرها را هم‌زمان امتحان می‌کنیم — اولین جوابِ موفق یعنی ذخیره انجام شده
     const ok = await new Promise((resolve) => {
-      let left = FB_URLS.length, finished = false;
-      const tryBase = async (base) => {
-        const r = await fetch(`${base}/kv_store/${csDocId(key)}?key=${FB_API_KEY}`, {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body,
-          signal: AbortSignal.timeout(12000),
-          keepalive: wantKeepalive
-        });
-        return r.ok;
-      };
-      FB_URLS.forEach(base => {
-        tryBase(base).then(good => {
+      let left = attempts.length, finished = false;
+      attempts.forEach(fn => {
+        fn().then(good => {
           if(finished) return;
           if(good){ finished = true; resolve(true); return; }
           if(--left === 0){ finished = true; resolve(false); }
@@ -965,7 +1003,6 @@ async function csSetRemote(key, value, silent, useKeepalive){
   }catch(e){ if(!silent) showCloudStatus(false); return false; }
   finally{ pendingCloudSaves = Math.max(0, pendingCloudSaves - 1); }
 }
-
 // ذخیرهٔ دستیِ فوریِ همه‌چیز روی سرور — دکمه تا وقتی جواب سرور نیومده غیرفعاله و پیام واضح نشون می‌ده.
 async function manualSaveAll(){
   const btn = document.getElementById('manualSaveBtn');
