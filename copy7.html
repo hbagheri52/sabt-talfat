@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>پینگ روزانه سوپابیس — قنات فران</title>
+<style>
+body{font-family:Tahoma,sans-serif;background:#eef5ef;color:#123;margin:0;padding:14px;line-height:1.9}
+h2{font-size:18px;margin:0 0 8px}
+ol{padding-inline-start:20px;font-size:14px}
+li{margin-bottom:8px}
+code{background:#e2ece4;padding:2px 6px;border-radius:5px;direction:ltr;display:inline-block;font-size:13px}
+textarea{width:100%;height:230px;direction:ltr;font-family:monospace;font-size:11px;border:1px solid #9c9;border-radius:8px;padding:8px}
+button{display:block;width:100%;margin:10px 0;padding:12px;background:#1c6b3a;color:#fff;border:none;border-radius:10px;font-weight:bold;font-size:16px}
+#st{color:#1c6b3a;font-weight:bold;min-height:22px}
+</style>
+</head>
+<body>
+<h2>⏰ پینگ روزانه سوپابیس</h2>
+<p style="font-size:14px">این کار فقط یک بار لازم است. بعد از آن هر روز خودکار یک درخواست کوچک به سوپابیس می‌رود تا پروژه متوقف نشود.</p>
+<ol>
+<li>در مرورگر برو به: <code>github.com/qanat52-git/qanat-faran</code></li>
+<li>روی <b>Add file</b> بزن و <b>Create new file</b> را انتخاب کن.</li>
+<li>در کادر نام فایل دقیقاً این را بنویس:<br><code>.github/workflows/supabase-keepalive.yml</code></li>
+<li>دکمهٔ زیر را بزن تا متن کپی شود، بعد در کادر بزرگ صفحهٔ گیت‌هاب بچسبان (Paste).</li>
+<li>پایین صفحه <b>Commit changes</b> را بزن.</li>
+</ol>
+<button id="cp">📋 کپی متن</button>
+<div id="st"></div>
+<textarea id="tx" readonly>name: supabase-keepalive
+
+on:
+  schedule:
+    - cron: '30 6 * * *'
+  workflow_dispatch:
+  push:
+    paths-ignore:
+      - keepalive.txt
+
+permissions:
+  contents: write
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Ping Supabase (one small query keeps the project active)
+        run: |
+          code=$(curl -sS -m 25 -o /dev/null -w '%{http_code}' \
+            'https://hrjgokonpyunhxlpbhqv.supabase.co/rest/v1/kv_store?farm=eq.qanat_faran&amp;select=key&amp;limit=1' \
+            -H 'apikey: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imhyamdva29ucHl1bmh4bHBiaHF2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzg0MTM2MzUsImV4cCI6MjA5Mzk4OTYzNX0.vvy9g2kbYEFkNYHwWgi-xf3xQBeMYVcZOYRKGjMFUl8' \
+            -H 'Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imhyamdva29ucHl1bmh4bHBiaHF2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzg0MTM2MzUsImV4cCI6MjA5Mzk4OTYzNX0.vvy9g2kbYEFkNYHwWgi-xf3xQBeMYVcZOYRKGjMFUl8')
+          echo "Supabase HTTP $code"
+          test "$code" = "200"
+      - name: Keep this repo active (so GitHub keeps the schedule on)
+        run: |
+          date -u +%Y-%m-%dT%H:%M:%SZ &gt; keepalive.txt
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add keepalive.txt
+          git diff --cached --quiet || git commit -m "keepalive ping"
+          git push
+</textarea>
+<script>
+document.getElementById('cp').addEventListener('click', async () => {
+  const ta = document.getElementById('tx');
+  let ok = false;
+  try { await navigator.clipboard.writeText(ta.value); ok = true; } catch(e) {}
+  if(!ok){ ta.focus(); ta.select(); try { ok = document.execCommand('copy'); } catch(e) {} }
+  document.getElementById('st').textContent = ok ? '✅ کپی شد. حالا در گیت‌هاب بچسبان و Commit changes را بزن.' : '❌ کپی خودکار نشد. متن را از کادر پایین انتخاب کن و کپی کن.';
+});
+</script>
+</body>
+</html>
