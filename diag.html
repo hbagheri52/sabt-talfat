@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>تست اتصال قنات فران</title>
+<style>
+body{font-family:Tahoma,sans-serif;background:#eef5ef;color:#123;margin:0;padding:18px;line-height:1.9}
+h2{margin:0 0 8px}
+p.note{color:#456;font-size:14px;margin:0 0 12px}
+table{width:100%;border-collapse:collapse;background:#fff;border-radius:12px;overflow:hidden;font-size:14px}
+td,th{padding:8px 6px;border-bottom:1px solid #dde6df;text-align:right}
+th{background:#1c6b3a;color:#fff;font-size:13px}
+.ok{color:#15803d;font-weight:bold}
+.bad{color:#b91c1c;font-weight:bold}
+.wait{color:#777}
+#sum{margin-top:14px;font-weight:bold}
+</style>
+</head>
+<body>
+<h2>تست اتصال قنات فران</h2>
+<p class="note">این صفحه چند مسیر را امتحان می‌کند. چند ثانیه صبر کن تا نتیجه‌ها بیاید. از نتیجه یک اسکرین‌شات بگیر.</p>
+<table id="t">
+<tr><th>تست</th><th>نتیجه</th><th>زمان</th></tr>
+</table>
+<div id="sum"></div>
+<script>
+const KEY='AIzaSyDzcy6xdx4uPgcfs3-ATt4vTnupxeo8lCk';
+const P='farm2020-f56ec';
+const FS=`https://firestore.googleapis.com/v1/projects/${P}/databases/(default)/documents`;
+const BASE={
+  'Firestore مستقیم (بدون واسطه)': FS,
+  'پراکسی اصلی freebuff': `https://morghdari-talfat-clhl92.freebuff.site/fb/v1/projects/${P}/databases/(default)/documents`,
+  'پراکسی پیش‌نمایش freebuff': `https://morghdari-talfat-clhl92-preview.freebuff.site/fb/v1/projects/${P}/databases/(default)/documents`
+};
+const ROWS=[];
+function addRow(name){
+  const tr=document.createElement('tr');
+  tr.innerHTML=`<td>${name}</td><td class="wait">در حال تست...</td><td>-</td>`;
+  document.getElementById('t').appendChild(tr);
+  const o={name,tr,cell:tr.children[1],time:tr.children[2]};
+  ROWS.push(o); return o;
+}
+function setRow(o,good,text,ms){
+  o.cell.className=good?'ok':'bad';
+  o.cell.textContent=text;
+  o.time.textContent=(ms/1000).toFixed(1)+' ثانیه';
+}
+async function run(o,fn){
+  const t0=performance.now();
+  try{
+    const r=await fn();
+    const ms=performance.now()-t0;
+    if(r.ok){ setRow(o,true,'✅ جواب داد '+r.info,ms); return true; }
+    setRow(o,false,'❌ '+r.info,ms); return false;
+  }catch(e){
+    const ms=performance.now()-t0;
+    let msg;
+    if(e && (e.name==='TimeoutError' || e.name==='AbortError')) msg='تایم‌اوت (جواب نداد)';
+    else msg='خطای شبکه';
+    setRow(o,false,'❌ '+msg,ms); return false;
+  }
+}
+async function testBase(label,base){
+  const g=addRow('خواندن — '+label);
+  const gg=await run(g,async()=>{
+    const r=await fetch(`${base}/kv_store/QANAT_FARAN_selftest2?key=${KEY}`,{cache:'no-store',signal:AbortSignal.timeout(10000)});
+    return {ok:r.ok,info:'HTTP '+r.status};
+  });
+  const p=addRow('نوشتن — '+label);
+  await run(p,async()=>{
+    const body=JSON.stringify({fields:{value:{stringValue:JSON.stringify({t:Date.now()})}}});
+    const r=await fetch(`${base}/kv_store/QANAT_FARAN_diag?key=${KEY}`,{method:'PATCH',headers:{'Content-Type':'application/json'},body,signal:AbortSignal.timeout(12000)});
+    return {ok:r.ok,info:'HTTP '+r.status};
+  });
+  return gg;
+}
+(async()=>{
+  const tasks=[];
+  for(const [label,base] of Object.entries(BASE)) tasks.push(testBase(label,base));
+  const oAll=addRow('واسطه عمومی allorigins (فقط خواندن)');
+  tasks.push(run(oAll,async()=>{
+    const target=encodeURIComponent(`${FS}/kv_store/QANAT_FARAN_selftest2?key=${KEY}`);
+    const r=await fetch(`https://api.allorigins.win/raw?url=${target}`,{signal:AbortSignal.timeout(15000)});
+    const txt=await r.text();
+    return {ok:r.ok && txt.includes('selftest2'),info:'HTTP '+r.status};
+  }));
+  const results=await Promise.all(tasks);
+  const okCount=results.filter(Boolean).length;
+  document.getElementById('sum').textContent = okCount>0 ? `✅ ${okCount} مسیر خواندن جواب داد` : '❌ هیچ مسیری جواب نداد — یعنی اینترنت گوشی به سرورها نمی‌رسد';
+})();
+</script>
+</body>
+</html>
