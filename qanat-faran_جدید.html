@@ -911,7 +911,7 @@ async function csGetRemote(key){
     const r = await fetch(u, {
       headers: { 'apikey': SB_ANON_KEY, 'Authorization': 'Bearer ' + SB_ANON_KEY },
       cache: 'no-store',
-      signal: AbortSignal.timeout(10000)
+      signal: AbortSignal.timeout(20000)
     });
     if(!r.ok) throw new Error('sb ' + r.status);
     const d = await r.json();
@@ -976,8 +976,9 @@ async function csSetRemote(key, value, silent, useKeepalive){
           'Prefer': 'resolution=merge-duplicates'
         },
         body: JSON.stringify({ farm: SB_FARM, key, value: serialized, updated_at: new Date().toISOString() }),
-        signal: AbortSignal.timeout(12000),
-        keepalive: wantKeepalive
+        signal: AbortSignal.timeout(30000),
+        // keepalive خاموش است: مرورگر برای درخواست‌های keepalive سقف ۶۴ کیلوبایت دارد و ذخیرهٔ بزرگ (records) را رد می‌کرد
+        keepalive: false
       });
       return r.ok || r.status === 201;
     };
@@ -1008,18 +1009,26 @@ async function manualSaveAll(){
   if(btn){ btn.disabled = true; btn.textContent = '⏳ در حال ذخیره روی سرور...'; }
   let allOk = true;
   try{
-    const results = await Promise.all([
-      csSetRemote('records', state.records, true),
-      csSetRemote('payments', state.payments, true),
-      csSetRemote('person_phones', personPhones, true),
-      csSetRemote('group_names', customGroupNames, true),
-      csSetRemote('jooy_order', turnOrder, true),
-      csSetRemote('rotation_groups', rotationGroups, true),
-      csSetRemote('delegate_loans', delegateLoans, true),
-      csSetRemote('custom_schedules', customSchedules, true),
-      csSetRemote('deleted_ids', Array.from(deletedRecordIds), true),
-      csSetRemote('realloc_plan', reallocPlan, true),
-    ]);
+    const items = () => [
+      ['records', state.records],
+      ['payments', state.payments],
+      ['person_phones', personPhones],
+      ['group_names', customGroupNames],
+      ['jooy_order', turnOrder],
+      ['rotation_groups', rotationGroups],
+      ['delegate_loans', delegateLoans],
+      ['custom_schedules', customSchedules],
+      ['deleted_ids', Array.from(deletedRecordIds)],
+      ['realloc_plan', reallocPlan],
+    ];
+    let results = await Promise.all(items().map(([k, v]) => csSetRemote(k, v, true)));
+    // هر چیزی که اول نشد، یک بار دیگر (تک‌تک و با تایم‌اوت بیشتر) امتحان می‌کنیم
+    const failed = results.map((ok, i) => ok ? null : i).filter(i => i !== null);
+    for(const i of failed){
+      await new Promise(r => setTimeout(r, 1000));
+      const [k, v] = items()[i];
+      if(await csSetRemote(k, v, true)) results[i] = true;
+    }
     allOk = results.every(Boolean);
   }catch(e){ allOk = false; }
   if(btn){ btn.disabled = false; btn.textContent = '💾 ذخیره در سرور'; }
