@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>تست اتصال ۳ — قنات فران</title>
+<style>
+body{font-family:Tahoma,sans-serif;background:#eef5ef;color:#123;margin:0;padding:18px;line-height:1.9}
+h2{margin:0 0 8px}
+p.note{color:#456;font-size:14px;margin:0 0 12px}
+table{width:100%;border-collapse:collapse;background:#fff;border-radius:12px;overflow:hidden;font-size:14px}
+td,th{padding:8px 6px;border-bottom:1px solid #dde6df;text-align:right}
+th{background:#1c6b3a;color:#fff;font-size:13px}
+.ok{color:#15803d;font-weight:bold}
+.bad{color:#b91c1c;font-weight:bold}
+.wait{color:#777}
+#sum{margin-top:14px;font-weight:bold}
+</style>
+</head>
+<body>
+<h2>تست اتصال ۳ — قنات فران</h2>
+<p class="note">این بار سرویس textdb.online را کامل تست می‌کنیم (نوشتن و خواندن) و بازبودن چند سایت دیگر را هم می‌بینیم. چند ثانیه صبر کن و اسکرین‌شات بگیر.</p>
+<table id="t">
+<tr><th>تست</th><th>نتیجه</th><th>زمان</th></tr>
+</table>
+<div id="sum"></div>
+<script>
+const KEYNAME='qf-diag-'+Math.random().toString(36).slice(2,10);
+const results=[];
+function addRow(name){
+  const tr=document.createElement('tr');
+  tr.innerHTML=`<td>${name}</td><td class="wait">در حال تست...</td><td>-</td>`;
+  document.getElementById('t').appendChild(tr);
+  return {tr,cell:tr.children[1],time:tr.children[2]};
+}
+async function run(name,fn){
+  const o=addRow(name);
+  const t0=performance.now();
+  try{
+    const msg=await fn();
+    const ms=performance.now()-t0;
+    if(msg===true){ o.cell.className='ok'; o.cell.textContent='✅ جواب داد'; results.push(true); }
+    else { o.cell.className='bad'; o.cell.textContent='❌ '+msg; results.push(false); }
+    o.time.textContent=(ms/1000).toFixed(1)+' ثانیه';
+  }catch(e){
+    const ms=performance.now()-t0;
+    let msg=(e&&(e.name==='TimeoutError'||e.name==='AbortError'))?'تایم‌اوت (جواب نداد)':'خطای شبکه';
+    o.cell.className='bad'; o.cell.textContent='❌ '+msg; results.push(false);
+    o.time.textContent=(ms/1000).toFixed(1)+' ثانیه';
+  }
+}
+// فقط «باز بودن» سایت را چک می‌کند (بدون نیاز به CORS)
+async function probe(host){
+  await fetch('https://'+host+'/',{mode:'no-cors',cache:'no-store',signal:AbortSignal.timeout(8000)});
+}
+const VALUE='سلام-قنات-تست';
+const tasks=[
+  run('textdb.online — نوشتن', async()=>{
+    const body='key='+encodeURIComponent(KEYNAME)+'&value='+encodeURIComponent(VALUE);
+    const r=await fetch('https://textdb.online/update',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body,signal:AbortSignal.timeout(12000)});
+    if(!r.ok) return 'HTTP '+r.status;
+    const j=await r.json().catch(()=>null);
+    return (j && j.status===1) ? true : 'HTTP '+r.status+' جواب نامعتبر';
+  }),
+  run('textdb.online — خواندن', async()=>{
+    const r=await fetch('https://textdb.online/'+KEYNAME,{cache:'no-store',signal:AbortSignal.timeout(12000)});
+    if(!r.ok) return 'HTTP '+r.status;
+    const t=await r.text();
+    return t.trim()===VALUE ? true : 'متن نادرست: '+t.slice(0,30);
+  }),
+  run('باز بودن: textdb.online', ()=>probe('textdb.online')),
+  run('باز بودن: api.allorigins.win', ()=>probe('api.allorigins.win')),
+  run('باز بودن: cdn.jsdelivr.net', ()=>probe('cdn.jsdelivr.net')),
+  run('باز بودن: raw.githubusercontent.com', ()=>probe('raw.githubusercontent.com')),
+  run('باز بودن: api.github.com', ()=>probe('api.github.com')),
+  run('باز بودن: jsonblob.com', ()=>probe('jsonblob.com')),
+  run('باز بودن: kvdb.io', ()=>probe('kvdb.io')),
+  run('باز بودن: key-value.co', ()=>probe('key-value.co')),
+  run('باز بودن: getpantry.cloud', ()=>probe('getpantry.cloud'))
+];
+Promise.all(tasks).then(()=>{
+  const n=results.filter(Boolean).length;
+  document.getElementById('sum').textContent = n>0 ? `✅ ${n} تست جواب داد` : '❌ هیچ‌کدام جواب نداد';
+});
+</script>
+</body>
+</html>
