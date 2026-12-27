@@ -6526,6 +6526,25 @@ try{
   // دارو از ثبت روزانه فقط اگه از طریق مودال ثبت نشده اضافه میشه
   entries.forEach(e=>{if(e.med&&e.date&&(!medMap[e.date]||medMap[e.date].length===0)){medMap[e.date]=[{name:e.med,cat:'دارو',from:e.date}];}})
 
+  // برنامهٔ دارو و واکسنِ آب برای هر روز (waterMedSchedule_<id> / waterVaccineDays_<id>)
+  let wMedItems=[], wVaccDays=[];
+  try{
+    const [wRaw,wVRaw]=await Promise.all([cloudGet(`waterMedSchedule_${aId}`),cloudGet(`waterVaccineDays_${aId}`)]);
+    wMedItems=mpArr(wRaw).filter(m=>m&&m.text);
+    wVaccDays=mpArr(wVRaw).map(Number).filter(n=>n>0);
+  }catch(e){}
+  const wSchedDay=age=>{
+    const dayDate=p.date?addDaysJ(p.date,age-1):'';
+    let wd=-1;
+    try{if(dayDate){const jd=parseJ(dayDate);if(jd)wd=j2g(jd.y,jd.m,jd.d).getDay();}}catch(e){}
+    const items=wMedItems.filter(m=>{
+      if(m.type==='weekday')return wd>=0&&(m.weekdays||[]).map(Number).includes(wd);
+      if(m.type==='interval')return +m.everyN>0&&age>=m.startDay&&(age-m.startDay)%m.everyN===0;
+      return age>=(m.day||0)&&age<=(m.toDay||m.day||0);
+    }).map(m=>m.text);
+    return {items, vac:wVaccDays.includes(age)};
+  };
+
   // اضافه کردن n روز به تاریخ شمسی
     function dayNameOfDate(dateStr){
     const p=parseJ(dateStr);
@@ -6553,7 +6572,11 @@ try{
     const medMore=dayMeds.length>1?` و ${dayMeds.length-1}...`:'';
     const dayVacs=vacMap[age]||[];
     const vacNames=dayVacs.map(v=>v.name||'واکسن').join('، ');
+    const wS=wSchedDay(age);
+    const wTxt=wS.items.join('، ');
     const medCell=`<div style="display:flex;flex-direction:column;gap:2px">
+      ${wTxt?`<div title="برنامهٔ آب: ${_esc(wTxt)}" style="font-size:9px;font-weight:800;color:#00695c;background:#e0f2f1;border-radius:3px;padding:1px 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:140px">💧 ${_esc(wTxt)}</div>`:''}
+      ${wS.vac?`<div style="font-size:9px;font-weight:800;color:#c62828;background:#ffebee;border-radius:3px;padding:1px 4px;white-space:nowrap">💉 واکسن (برنامهٔ آب)</div>`:''}
       ${vacNames?`<div style="font-size:9px;font-weight:800;color:#1b5e20;background:#e8f5e9;border-radius:3px;padding:1px 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">💉 ${vacNames}</div>`:''}
       <div style="display:flex;align-items:center;gap:3px">
         <span style="font-size:9px;color:#1a5276;flex:1;line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:60px">${medFirst}${medMore}</span>
@@ -6561,7 +6584,7 @@ try{
       </div>
     </div>`;
 
-    const hasVac=dayVacs.length>0;
+    const hasVac=dayVacs.length>0||wS.vac;
     const rowStyle=hasVac?'background:linear-gradient(90deg,#e8f5e9 0%,transparent 30%);':'';
     if(e){
       // نکته: از ||0 استفاده نمی‌کنیم — می‌خوایم فرق «هنوز ثبت نشده» (null) با «واقعاً صفر ثبت شده» حفظ بشه
@@ -6720,7 +6743,22 @@ try{
     <td style="background:#1a5276;color:#fff"></td>
   </tr>`;
   }
+  let todayBoxHtml='';
+  try{
+    const tAge=p.date?jDiff(parseJ(p.date),todayJ())+1:null;
+    if(tAge&&tAge>=1){
+      const wT=wSchedDay(tAge);
+      if(wT.items.length||wT.vac){
+        todayBoxHtml=`<div style="background:linear-gradient(135deg,#e0f2f1,#fff8e1);border-bottom:2px solid #00897b;padding:10px 14px;font-size:13px">
+          <div style="font-weight:900;color:#00695c;margin-bottom:4px">💧 امروز — روز ${tAge}: طبق برنامهٔ آب</div>
+          ${wT.vac?'<div style="font-weight:900;color:#c62828;padding:2px 0">💉 امروز روزِ واکسن است</div>':''}
+          ${wT.items.map(t=>`<div style="font-weight:800;padding:2px 0">• ${_esc(t)}</div>`).join('')}
+        </div>`;
+      }
+    }
+  }catch(e){}
   el.innerHTML=`<div class="box" style="padding:0;overflow:hidden">
+    ${todayBoxHtml}
     ${mode==='all'?`<div class="cmeta">
       <div class="cmi"><span class="cml">دوره</span><span class="cmv">${p.name}</span></div>
       <div class="cmi"><span class="cml">نژاد</span><span class="cmv">${p.breed||'—'}</span></div>
