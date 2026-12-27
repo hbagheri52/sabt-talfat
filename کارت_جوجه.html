@@ -263,6 +263,7 @@ textarea.med-font{border-radius:12px;font-size:13px;}
     <button onclick="goPage('pg-analysis',this)">📈 تحلیل هفتگی</button>
     <button onclick="goPage('pg-ration',this)">🌾 فرمول جیره</button>
     <button onclick="goPage('pg-vaccine',this)">💉 واکسن</button>
+    <button onclick="goPage('pg-medplan',this)">💊 برنامهٔ دارو</button>
     <button onclick="goPage('pg-warehouse',this)">🏭 انبار</button>
     <button onclick="goPage('pg-expenses',this)">💰 هزینه‌ها</button>
     <button onclick="goPage('pg-periods',this)">🗂️ دوره‌ها</button>
@@ -1236,6 +1237,45 @@ textarea.med-font{border-radius:12px;font-size:13px;}
     <div class="box">
       <div class="btitle">📋 برنامه واکسیناسیون</div>
       <div id="vacList"></div>
+    </div>
+  </div>
+</div>
+
+<div class="pg" id="pg-medplan">
+  <div id="mp-nop" style="display:none"><div class="empty"><div class="ei">💊</div><p>ابتدا یک دوره ایجاد کنید</p></div><button class="btn btn-gold btn-blk" onclick="goPage('pg-periods')">➕ ایجاد دوره</button></div>
+  <div id="mp-form">
+    <div class="box" style="border:2px solid #2e7d32">
+      <div class="btitle">⚡ افزودن سریع دارو</div>
+      <p style="font-size:11px;color:var(--muted);margin:0 0 8px">فقط روز و نام دارو را بنویس. همین برنامه در برنامهٔ آب هم دیده می‌شود و کارگر از روی آن عمل می‌کند.</p>
+      <div class="g2" style="margin-bottom:8px">
+        <div class="fg"><label>از روزِ</label><input type="number" id="mpFrom" min="1" placeholder="مثلاً ۱۸"></div>
+        <div class="fg"><label>تا روزِ (اختیاری)</label><input type="number" id="mpTo" min="1" placeholder="خالی = فقط یک روز"></div>
+      </div>
+      <div class="fg" style="margin-bottom:8px"><label>💊 نام دارو</label><input type="text" id="mpText" placeholder="مثلاً: ویتامین C — ۱۰۰ گرم در تانک"></div>
+      <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:#c62828;font-weight:800;margin-bottom:8px"><input type="checkbox" id="mpImp" style="width:16px;height:16px"> ⚠️ مهم</label>
+      <div class="btn-row">
+        <button class="btn btn-blue" style="flex:1" id="mpAddBtn" onclick="mpSaveItem()">➕ ثبت</button>
+        <button class="btn btn-out" style="display:none" id="mpCancelBtn" onclick="mpCancelEdit()">✖️ لغو ویرایش</button>
+      </div>
+    </div>
+    <div class="box">
+      <div class="btitle">📋 برنامهٔ کامل دارو (همهٔ روزها)</div>
+      <div id="mpList"></div>
+    </div>
+    <div class="box">
+      <div class="btitle">📌 برنامهٔ آماده (برای دورهٔ بعد)</div>
+      <p style="font-size:11px;color:var(--muted);margin:0 0 8px">هر تغییری در برنامه بدهی خودش اینجا ذخیره می‌شود. در دورهٔ بعد فقط «آوردن» را بزن تا همهٔ لیست و روزها بیاید.</p>
+      <div class="btn-row">
+        <button class="btn btn-blue" style="flex:1" onclick="mpLoadTemplate()">📥 آوردن برنامهٔ ذخیره‌شده به این دوره</button>
+      </div>
+    </div>
+    <div class="box">
+      <div class="btitle">💉 روزهای واکسن (مشترک با برنامهٔ آب)</div>
+      <div style="display:flex;gap:6px;align-items:center;margin-bottom:8px">
+        <input type="number" id="mpVacDay" min="1" placeholder="شمارهٔ روز" style="flex:1;padding:9px;border:1px solid #ccc;border-radius:8px;font-size:13px">
+        <button class="btn btn-blue btn-sm" onclick="mpAddVacDay()">➕ افزودن</button>
+      </div>
+      <div id="mpVacList"></div>
     </div>
   </div>
 </div>
@@ -3344,7 +3384,7 @@ async function findAndSyncBins(){
 }
 
 /* ═══ Nav ═══ */
-const PAGES=['pg-home','pg-entry','pg-weight','pg-load','pg-card','pg-report','pg-analysis','pg-ration','pg-vaccine','pg-warehouse','pg-expenses','pg-periods','pg-compare','pg-workers'];
+const PAGES=['pg-home','pg-entry','pg-weight','pg-load','pg-card','pg-report','pg-analysis','pg-ration','pg-vaccine','pg-medplan','pg-warehouse','pg-expenses','pg-periods','pg-compare','pg-workers'];
 /* ارتفاع هدرِ چسبان را به CSS می‌دهیم تا تب‌های داخلی درست زیر آن بچسبند */
 (function(){
   const set=()=>{const h=document.querySelector('.hdr');if(h)document.documentElement.style.setProperty('--hdrH',h.offsetHeight+'px');};
@@ -3372,7 +3412,7 @@ function goPage(id,btn){
   ({
     'pg-home':renderHome,'pg-entry':initEntry,'pg-weight':initWeight,
     'pg-load':initLoad,'pg-card':()=>{renderCard(cardMode).then(()=>{positionCardTabBar();requestAnimationFrame(positionCardTableHeader);setTimeout(positionCardTableHeader,150);});},'pg-report':renderReport,
-    'pg-analysis':initAnalysis,'pg-compare':initCompare,'pg-ration':initRation,'pg-warehouse':initWarehouse,'pg-vaccine':initVaccine,'pg-expenses':initExpenses,'pg-periods':renderPeriods,'pg-workers':initWorkers
+    'pg-analysis':initAnalysis,'pg-compare':initCompare,'pg-ration':initRation,'pg-warehouse':initWarehouse,'pg-vaccine':initVaccine,'pg-medplan':initMedPlan,'pg-expenses':initExpenses,'pg-periods':renderPeriods,'pg-workers':initWorkers
   }[id]||(() => {}))();
 }
 let _toastTimer=null;
@@ -11987,6 +12027,185 @@ async function calcWorkerLaborCostForRange(fromStr,toStr){
     total+=workerPurchasesInRange(w,workers,purchases,fromStr,toStr);
   });
   return total;
+}
+
+/* ═══ برنامهٔ دارو — مشترک با برنامهٔ آب (waterMedSchedule_<id> / waterVaccineDays_<id>) ═══ */
+let MP_ITEMS=[], MP_VACC=[], MP_EDIT=-1, MP_AGE=null;
+const MP_WEEKDAY_TAG={6:'شنبه',0:'یکشنبه',1:'دوشنبه',2:'سه‌شنبه',3:'چهارشنبه',4:'پنجشنبه',5:'جمعه'};
+async function mpActiveId(){ return lsG('active')||await cloudGet('active')||''; }
+function mpArr(v){
+  if(Array.isArray(v))return v;
+  if(typeof v==='string'){try{const p=JSON.parse(v);return Array.isArray(p)?p:(typeof p==='string'?mpArr(p):[]);}catch(e){return [];}}
+  if(v&&typeof v==='object'&&Array.isArray(v.items))return v.items;
+  return [];
+}
+async function mpLoadFresh(key){
+  let old=null; try{old=lsG(key);}catch(e){}
+  try{lsD(key);}catch(e){}
+  const v=await cloudGet(key);
+  return v!=null?v:old;
+}
+function mpTimeTxt(m){
+  if(m.from==null&&m.to==null)return '';
+  return ` <span style="color:#0277bd">(${m.from!=null?m.from:'۰'} تا ${m.to!=null?m.to:'۲۴'})</span>`;
+}
+function mpItemLabel(m){
+  if(m.type==='weekday')return 'هفتگی: '+((m.weekdays||[]).map(w=>MP_WEEKDAY_TAG[w]).join('، ')||'—');
+  if(m.type==='interval')return `هر ${m.everyN} روز (از روز ${m.startDay})`;
+  if(m.toDay&&m.toDay!==m.day)return `روز ${m.day} تا ${m.toDay}${m.continuous?' (پیوسته)':' (هر روز)'}`;
+  return `روز ${m.day}`;
+}
+function mpMatchesDay(m,day){
+  if(m.type==='interval')return day>=m.startDay&&(day-m.startDay)%m.everyN===0;
+  return day>=(m.day||0)&&day<=(m.toDay||m.day||0);
+}
+async function initMedPlan(){
+  const aId=await mpActiveId();
+  const nop=document.getElementById('mp-nop'),form=document.getElementById('mp-form');
+  if(!aId){nop.style.display='block';form.style.display='none';return;}
+  nop.style.display='none';form.style.display='block';
+  const periods=await cloudGet('periods')||[];
+  const p=periods.find(x=>x&&x.id===aId);
+  MP_AGE=(p&&p.date)?jDiff(parseJ(p.date),todayJ())+1:null;
+  const [items,vacc]=await Promise.all([mpLoadFresh(`waterMedSchedule_${aId}`),mpLoadFresh(`waterVaccineDays_${aId}`)]);
+  MP_ITEMS=mpArr(items);
+  MP_VACC=[...new Set(mpArr(vacc).map(Number).filter(n=>n))].sort((a,b)=>a-b);
+  MP_ITEMS.sort((a,b)=>(a.day||0)-(b.day||0));
+  mpRender();
+}
+async function mpSaveAll(){
+  const aId=await mpActiveId(); if(!aId)return;
+  await cloudSet(`waterMedSchedule_${aId}`,MP_ITEMS);
+  await cloudSet(`waterVaccineDays_${aId}`,MP_VACC);
+  if(MP_ITEMS.length||MP_VACC.length){
+    try{ await cloudSet('waterMedTemplate',{items:MP_ITEMS,vaccineDays:MP_VACC,updatedAt:new Date().toISOString()}); }catch(e){}
+  }
+}
+function mpRowHtml(m,idx){
+  const canEdit=!m.type||m.type==='age';
+  return `<div style="display:flex;align-items:center;gap:6px;padding:7px 0;border-bottom:1px solid #eee;font-size:13px">
+    <span style="font-weight:900;color:var(--g);min-width:78px">${mpItemLabel(m)}</span>
+    <span style="flex:1;font-weight:700">${m.important?'⚠️ ':''}${_esc(m.text||'')}${mpTimeTxt(m)}</span>
+    ${canEdit?`<button class="btn btn-blue btn-sm" onclick="mpEdit(${idx})">✏️</button>`:''}
+    <button class="btn btn-red btn-sm" onclick="mpDelete(${idx})">🗑️</button>
+  </div>`;
+}
+function mpRender(){
+  mpRenderVac();
+  const el=document.getElementById('mpList'); if(!el)return;
+  if(!MP_ITEMS.length&&!MP_VACC.length){el.innerHTML='<div class="empty" style="padding:16px"><p>هنوز برنامه‌ای ثبت نشده</p></div>';return;}
+  let html='';
+  const weekly=[],others=[];
+  MP_ITEMS.forEach((m,i)=>{(m.type==='weekday'?weekly:others).push({m,i});});
+  if(MP_ITEMS.length){
+    html+='<div style="font-size:12px;color:var(--muted);margin-bottom:6px">لیست برنامه‌ها (برای ویرایش یا حذف از دکمه‌ها استفاده کن):</div>';
+    weekly.forEach(o=>{html+=mpRowHtml(o.m,o.i);});
+    others.forEach(o=>{html+=mpRowHtml(o.m,o.i);});
+  }
+  let maxDay=42;
+  MP_ITEMS.forEach(m=>{if(m.type!=='weekday')maxDay=Math.max(maxDay,m.toDay||m.day||0);});
+  MP_VACC.forEach(d=>{maxDay=Math.max(maxDay,d);});
+  html+='<div style="font-size:12px;color:var(--muted);margin:14px 0 6px">نمای روزبه‌روز (روزِ امروز نارنجی):</div>';
+  let any=false;
+  for(let d=1;d<=maxDay;d++){
+    const items=MP_ITEMS.filter(m=>m.type!=='weekday'&&mpMatchesDay(m,d));
+    const vac=MP_VACC.includes(d);
+    if(!items.length&&!vac)continue;
+    any=true;
+    const isToday=MP_AGE===d,isPast=MP_AGE!=null&&d<MP_AGE;
+    html+=`<div style="border:2px solid ${isToday?'#e65100':'#dde3de'};background:${isToday?'#fff8f0':'#fff'};border-radius:12px;padding:10px 12px;margin-bottom:8px;${isPast?'opacity:.55':''}">
+      <div style="font-weight:900;color:${isToday?'#e65100':'var(--g)'};margin-bottom:4px">روز ${d}${isToday?' — امروز 👈':''}</div>
+      ${vac?'<div style="color:#c62828;font-weight:900;font-size:13px;padding:3px 0">💉 روزِ واکسن</div>':''}
+      ${items.map(m=>`<div style="padding:4px 0;font-size:13px">${m.important?'⚠️ ':'• '}<b>${_esc(m.text||'')}</b>${mpTimeTxt(m)}</div>`).join('')}
+    </div>`;
+  }
+  if(!any&&!MP_ITEMS.length)html+='<div style="color:#999;font-size:12px">هنوز روزی ثبت نشده</div>';
+  el.innerHTML=html;
+}
+function mpRenderVac(){
+  const el=document.getElementById('mpVacList'); if(!el)return;
+  if(!MP_VACC.length){el.innerHTML='<div style="color:#999;font-size:12px;padding:4px 0">هنوز روز واکسنی ثبت نشده</div>';return;}
+  el.innerHTML=MP_VACC.map((d,i)=>`<div style="display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid #eee;font-size:13px">
+    <span style="font-weight:900;color:var(--g);min-width:64px">روز ${d}</span>
+    <span style="flex:1;font-weight:800;color:#c62828">💉 روز واکسن</span>
+    <button class="btn btn-red btn-sm" onclick="mpDelVacDay(${i})">حذف</button>
+  </div>`).join('');
+}
+async function mpSaveItem(){
+  const day=+document.getElementById('mpFrom').value;
+  const toRaw=document.getElementById('mpTo').value;
+  const toDay=toRaw===''?null:+toRaw;
+  const text=document.getElementById('mpText').value.trim();
+  if(!day){toast('⚠️ شمارهٔ روز را بنویس');return;}
+  if(toDay&&toDay<day){toast('⚠️ «تا روز» باید بزرگ‌تر یا مساوی «از روز» باشد');return;}
+  if(!text){toast('⚠️ نام دارو را بنویس');return;}
+  const important=document.getElementById('mpImp').checked;
+  const item={type:'age',day,toDay,text,tanks:[0,1,2],from:null,to:null,important,continuous:false};
+  if(MP_EDIT>=0&&MP_ITEMS[MP_EDIT])MP_ITEMS[MP_EDIT]=item;
+  else MP_ITEMS.push(item);
+  mpCancelEdit();
+  MP_ITEMS.sort((a,b)=>(a.day||0)-(b.day||0));
+  mpRender();
+  await mpSaveAll();
+  toast('✅ ثبت شد — در برنامهٔ آب هم دیده می‌شود');
+}
+function mpEdit(idx){
+  const m=MP_ITEMS[idx]; if(!m)return;
+  MP_EDIT=idx;
+  document.getElementById('mpFrom').value=m.day||'';
+  document.getElementById('mpTo').value=m.toDay||'';
+  document.getElementById('mpText').value=m.text||'';
+  document.getElementById('mpImp').checked=!!m.important;
+  document.getElementById('mpAddBtn').textContent='💾 ذخیرهٔ ویرایش';
+  document.getElementById('mpCancelBtn').style.display='';
+  try{document.getElementById('mpText').scrollIntoView({block:'center'});}catch(e){}
+}
+function mpCancelEdit(){
+  MP_EDIT=-1;
+  ['mpFrom','mpTo','mpText'].forEach(id=>{const e=document.getElementById(id);if(e)e.value='';});
+  const imp=document.getElementById('mpImp'); if(imp)imp.checked=false;
+  const b=document.getElementById('mpAddBtn'); if(b)b.textContent='➕ ثبت';
+  const c=document.getElementById('mpCancelBtn'); if(c)c.style.display='none';
+}
+function mpDelete(idx){
+  const m=MP_ITEMS[idx]; if(!m)return;
+  showConfirm('این ردیف از برنامهٔ دارو حذف شود؟', async ()=>{
+    MP_ITEMS.splice(idx,1);
+    if(MP_EDIT===idx)mpCancelEdit(); else if(MP_EDIT>idx)MP_EDIT--;
+    mpRender();
+    await mpSaveAll();
+    toast('🗑️ حذف شد');
+  });
+}
+async function mpAddVacDay(){
+  const v=+document.getElementById('mpVacDay').value;
+  if(!v||v<1){toast('⚠️ شمارهٔ روز را وارد کن');return;}
+  if(!MP_VACC.includes(v))MP_VACC.push(v);
+  MP_VACC.sort((a,b)=>a-b);
+  document.getElementById('mpVacDay').value='';
+  mpRender();
+  await mpSaveAll();
+  toast('✅ روز واکسن ثبت شد');
+}
+async function mpDelVacDay(i){
+  MP_VACC.splice(i,1);
+  mpRender();
+  await mpSaveAll();
+  toast('🗑️ حذف شد');
+}
+async function mpLoadTemplate(){
+  const aId=await mpActiveId(); if(!aId){toast('⚠️ دوره‌ای انتخاب نشده');return;}
+  const t=await mpLoadFresh('waterMedTemplate');
+  const items=mpArr(t&&t.items);
+  const vdays=mpArr(t&&t.vaccineDays);
+  if(!items.length&&!vdays.length){toast('⚠️ هنوز برنامهٔ ذخیره‌شده‌ای نیست');return;}
+  if((MP_ITEMS.length||MP_VACC.length)&&!confirm('برنامهٔ فعلی این دوره پاک و با برنامهٔ ذخیره‌شده جایگزین شود؟'))return;
+  MP_ITEMS=items.map(x=>JSON.parse(JSON.stringify(x)));
+  MP_ITEMS.sort((a,b)=>(a.day||0)-(b.day||0));
+  MP_VACC=[...new Set(vdays.map(Number).filter(n=>n))].sort((a,b)=>a-b);
+  mpRender();
+  await mpSaveAll();
+  toast('✅ برنامهٔ ذخیره‌شده به این دوره آمد');
 }
 
 </script>
