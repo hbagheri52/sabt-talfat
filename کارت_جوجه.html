@@ -1227,6 +1227,7 @@ textarea.med-font{border-radius:12px;font-size:13px;}
         </div>
         <div class="fg"><label>توضیحات</label><input type="text" id="vac-note" placeholder="توضیحات اضافه..."></div>
       </div>
+      <div class="fg" style="margin-bottom:10px"><label>ساعت واکسن (پیش‌فرض ۸ صبح)</label><input type="number" id="vac-hour" min="0" max="23" placeholder="۸"><div style="font-size:11px;color:#2e7d32;margin-top:4px">💧 از ۱۲ ساعت قبل از این ساعت، خودکار «آب ساده — فردا واکسن داریم» در اپ آب و کارت جوجه نشان داده می‌شود.</div></div>
       <input type="hidden" id="vac-editId">
       <div class="btn-row">
         <button class="btn btn-blue" style="flex:1" onclick="saveVaccine()">💾 ذخیره</button>
@@ -2440,25 +2441,18 @@ async function bgRefreshEntries(){
   _bgRefreshing=true;
   try{
     const key=`e_${aId}`;
-    const gk=['workers','workerPayments','workerPurchases','expenses'];
-    const snap=()=>[key,...gk].map(k=>JSON.stringify(lsG(k))).join('|')+'|'+JSON.stringify(lsG('tempPlan_'+aId));
-    const before=snap();
+    const before=JSON.stringify(lsG(key))+JSON.stringify(lsG('tempPlan_'+aId));
     await freshEntries(key);
-    await Promise.all(gk.map(k=>freshEntries(k)));
     await loadTempPlan();
-    const after=snap();
+    const after=JSON.stringify(lsG(key))+JSON.stringify(lsG('tempPlan_'+aId));
     if(before!==after&&!document.querySelector('[id$="Modal"].show')){
       const act=id=>{const el=document.getElementById(id);return el&&el.classList.contains('active');};
       if(act('pg-home')&&typeof renderHome==='function')renderHome();
       else if(act('pg-card')&&typeof renderCard==='function')renderCard(cardMode);
-      else if(act('pg-workers')&&typeof initWorkers==='function')initWorkers();
-      else if(act('pg-expenses')&&typeof initExpenses==='function')initExpenses();
     }
   }catch(e){}
   finally{_bgRefreshing=false;}
 }
-/* وقتی «حواله‌ها» در تب/پنجرهٔ دیگر چیزی ذخیره می‌کند، همان لحظه اینجا هم تازه شود */
-window.addEventListener('storage',ev=>{if(ev.key&&String(ev.key).indexOf('daftar-havale-')===0)setTimeout(bgRefreshEntries,400);});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)bgRefreshEntries();});
 window.addEventListener('online',()=>{bgRefreshEntries();});
 setInterval(bgRefreshEntries,60000);
@@ -3550,7 +3544,7 @@ async function showPeriodSelector(){
   document.getElementById('pg-selector').classList.add('on');
   document.querySelectorAll('.nav button').forEach(b=>b.classList.remove('on'));
   const _fl=document.getElementById('psFarmLabel');if(_fl)_fl.textContent='مزرعه: '+FARM;
-  const _hf2=document.getElementById('hdFarm');if(_hf2)_hf2.textContent='🏡 '+FARM+' · v1209z';
+  const _hf2=document.getElementById('hdFarm');if(_hf2)_hf2.textContent='🏡 '+FARM+' · v1210a';
   const local=lsG('periods')||[];
   if(local.length){window._allPeriods=local;_renderPeriodList(local);}
   try{
@@ -3696,7 +3690,7 @@ async function selectPeriod(id){
     await cloudSet('active',id);
   }
   ensureViewBanner();
-  const _hf3=document.getElementById('hdFarm');if(_hf3)_hf3.textContent='🏡 '+FARM+' · v1209z';
+  const _hf3=document.getElementById('hdFarm');if(_hf3)_hf3.textContent='🏡 '+FARM+' · v1210a';
   document.querySelectorAll('.pg').forEach(p=>p.classList.remove('on'));
   document.getElementById('pg-home').classList.add('on');
   document.querySelectorAll('.nav button').forEach(b=>b.classList.remove('on'));
@@ -3710,7 +3704,7 @@ async function selectPeriod(id){
 async function initApp(){
   const s=todayJ();
   // hdDate از setHdDate مدیریت میشه
-  const _hf=document.getElementById('hdFarm');if(_hf)_hf.textContent='🏡 '+FARM+' · v1209z';
+  const _hf=document.getElementById('hdFarm');if(_hf)_hf.textContent='🏡 '+FARM+' · v1210a';
   // اول از localStorage نشون بده (بدون انتظار)
   renderHome();
   loadCardNames();
@@ -3820,6 +3814,8 @@ async function mpCopy(mode){
   const curV=mode==='replace'?[]:(Array.isArray(await refreshCloudKey('waterVaccineDays_'+aId))?await refreshCloudKey('waterVaccineDays_'+aId):[]);
   const vs=[...new Set(curV.concat(vsrc))].sort((a,b)=>a-b);
   if(vsrc.length)await cloudSet('waterVaccineDays_'+aId,vs);
+  const vl=(await cloudGet('vac_'+from)||[]);
+  if(vl.length){const cur=mode==='replace'?[]:(await cloudGet('vac_'+aId)||[]);vl.forEach(v=>{if(!cur.some(x=>x.day===v.day&&x.name===v.name))cur.push({...v,id:'vac_'+Date.now()+'_'+Math.random().toString(36).slice(2,6)});});cur.sort((a,b)=>a.day-b.day);await cloudSet('vac_'+aId,cur);try{await loadVacList();}catch(e){}}
   toast(`✅ ${added} برنامه آورده شد`+(vsrc.length?` و ${vsrc.length} روز واکسن`:''));
   await renderMedProgram();
 }
@@ -4358,6 +4354,7 @@ function delIncome(id){
 function clearVacF(){
   ['vac-name','vac-note','vac-editId'].forEach(id=>document.getElementById(id).value='');
   document.getElementById('vac-day').value='';
+  document.getElementById('vac-hour').value='';
   document.getElementById('vac-route').value='خوراکی';
 }
 
@@ -4372,7 +4369,8 @@ async function saveVaccine(){
     id:editId||'vac_'+Date.now(),
     name,day,
     route:document.getElementById('vac-route').value,
-    note:document.getElementById('vac-note').value.trim()
+    note:document.getElementById('vac-note').value.trim(),
+    hour:(()=>{const h=document.getElementById('vac-hour').value;return h===''?8:Math.max(0,Math.min(23,numVal(h)||0));})()
   };
   let list=await cloudGet(`vac_${aId}`)||[];
   if(editId){const idx=list.findIndex(x=>x.id===editId);if(idx>=0)list[idx]=rec;else list.push(rec);}
@@ -4405,10 +4403,10 @@ async function loadVacList(){
       else if(tomorrow) status='<span style="color:#f9a825;font-weight:800">🔔 فردا</span>';
       else status='<span style="color:var(--muted)">⏳ در پیش</span>';
       return`<tr style="${today?'background:#fff3e0':tomorrow?'background:#fffde7':''}">
-        <td style="font-weight:900;color:var(--g);font-size:13px">روز ${v.day}</td>
+        <td style="font-weight:900;color:var(--g);font-size:13px">روز ${v.day}<div style="font-size:10px;color:#555">ساعت ${v.hour!=null?v.hour:8}</div></td>
         <td style="font-weight:800;text-align:right">${v.name}</td>
         <td>${routeIcon[v.route]||''} ${v.route}</td>
-        <td style="font-size:11px;color:var(--muted)">${v.note||'—'}</td>
+        <td style="font-size:11px;color:var(--muted)">${v.note||'—'}<div style="color:#0277bd;font-weight:700">${(function(){const w=vacWinOf(v),sd=Math.floor(w.start/24)+1,sh=Math.floor(((w.start%24)+24)%24);return sd>=1?'💧 آب ساده از روز '+sd+' ساعت '+sh:'';})()}</div></td>
         <td>${status}</td>
         <td style="display:flex;gap:4px">
           <button class="btn btn-blue btn-sm" onclick="editVaccine('${v.id}')">✏️</button>
@@ -4427,6 +4425,7 @@ async function editVaccine(id){
   document.getElementById('vac-day').value=v.day||'';
   document.getElementById('vac-route').value=v.route||'خوراکی';
   document.getElementById('vac-note').value=v.note||'';
+  document.getElementById('vac-hour').value=v.hour!=null?v.hour:'';
   document.getElementById('vac-editId').value=id;
   window.scrollTo({top:0,behavior:'smooth'});toast('📝 آماده ویرایش');
 }
@@ -4500,6 +4499,22 @@ async function testNotification(){
 }
 function loadHomeSafe(){try{if(typeof renderHome==='function')renderHome();else location.reload();}catch(e){}}
 /* یادآوری واکسن در صفحه خانه */
+/* ═══ ۱۲ ساعت قبل از واکسن: «آب ساده» (مشترک با اپ آب؛ داده‌ی واکسن: vac_<دوره>) ═══ */
+const VAC_PLAIN_H=12,VAC_DEF_HOUR=8;
+function vacWinOf(v){const h=(v.hour!=null&&v.hour!=='')?+v.hour:VAC_DEF_HOUR;return{start:(v.day-1)*24+h-VAC_PLAIN_H,end:(v.day-1)*24+h,hour:h};}
+async function vacAllWindows(aId){
+  const list=(await cloudGet(`vac_${aId}`)||[]).filter(v=>v&&v.day>0);
+  const legacy=await cloudGet(`waterVaccineDays_${aId}`);
+  (Array.isArray(legacy)?legacy:[]).forEach(d=>{if(!list.some(v=>v.day===d))list.push({day:d,name:'واکسن',hour:VAC_DEF_HOUR});});
+  return list.map(v=>({...v,...vacWinOf(v)}));
+}
+function checkPlainWaterAlert(todayAge,wins){
+  if(!todayAge||todayAge==='—')return '';
+  const now=new Date(),nowAbs=(todayAge-1)*24+now.getHours()+now.getMinutes()/60;
+  const w=wins.find(x=>nowAbs>=x.start&&nowAbs<x.end);if(!w)return '';
+  const when=w.day>todayAge?'فردا واکسن داریم':'امروز ساعت '+w.hour+' واکسن داریم';
+  return `<div style="background:linear-gradient(135deg,#0277bd,#29b6f6);color:#fff;border-radius:14px;padding:14px 16px;margin-bottom:10px;display:flex;align-items:center;gap:12px;box-shadow:0 4px 16px rgba(2,119,189,.4)"><div style="font-size:34px">💧</div><div style="flex:1"><div style="font-size:15px;font-weight:900;margin-bottom:3px">${when} — فقط آب ساده</div><div style="font-size:12px;opacity:.92">${_esc(w.name||'واکسن')} · دارو و ویتامین قطع شود (در اپ آب خودکار به کارگر نشان داده می‌شود)</div></div></div>`;
+}
 async function checkVaccineAlert(todayAge,periodName){
   const aId=lsG('active')||await cloudGet('active')||'';
   if(!aId||!todayAge||todayAge==='—')return'';
@@ -4510,6 +4525,7 @@ async function checkVaccineAlert(todayAge,periodName){
   const today=list.filter(v=>v.day===todayAge);
   const nowHour=new Date().getHours();
   let html='';
+  try{html+=checkPlainWaterAlert(todayAge,await vacAllWindows(aId));}catch(e){}
   if(today.length&&nowHour>=6&&nowHour<10){
     const names=today.map(v=>v.name).join('، ');
     html+=`<div style="background:linear-gradient(135deg,#c62828,#ef5350);color:#fff;border-radius:14px;padding:14px 16px;margin-bottom:10px;display:flex;align-items:center;gap:12px;box-shadow:0 4px 16px rgba(198,40,40,.4);animation:pulseR 1.2s infinite alternate">
@@ -6599,7 +6615,7 @@ try{
   const vacMap={};
   (vacList||[]).forEach(v=>{if(!vacMap[v.day])vacMap[v.day]=[];vacMap[v.day].push(v);});
   // برنامهٔ دارو/واکسنِ آب (مشترک با اپ آب) — برای نمایش در ستون «دارو/واکسن»
-  let wmList=[],wvDays=[];
+  let wmList=[],wvDays=[],vacWins=[];
   try{
     const _fresh=!window._wpAt||Date.now()-window._wpAt>60000;
     const [wmRaw,wvRaw]=await Promise.all([
@@ -6607,6 +6623,7 @@ try{
       _fresh?refreshCloudKey(`waterVaccineDays_${aId}`):cloudGet(`waterVaccineDays_${aId}`)]);
     if(_fresh)window._wpAt=Date.now();
     wmList=Array.isArray(wmRaw)?wmRaw:[];wvDays=Array.isArray(wvRaw)?wvRaw:[];
+    vacWins=await vacAllWindows(aId);
   }catch(e){}
   const _wdIdx={'یکشنبه':0,'دوشنبه':1,'سه‌شنبه':2,'چهارشنبه':3,'پنجشنبه':4,'جمعه':5,'شنبه':6};
   const plannedOn=(age,dn)=>wmList.filter(m=>m.type==='weekday'?(m.weekdays||[]).includes(_wdIdx[dn]):m.type==='interval'?(age>=m.startDay&&(age-m.startDay)%m.everyN===0):(age>=m.day&&age<=(m.toDay||m.day)));
@@ -6643,8 +6660,10 @@ try{
     const wPlan=age?plannedOn(age,dayName):[];
     const wVacDay=age&&wvDays.includes(age);
     const planTitle=_esc(wPlan.map(m=>(m.important?'⚠️ ':'')+(m.text||'')).join(' | '));
+    const plainWin=age?vacWins.filter(w=>Math.floor(w.start/24)+1===age):[];
     const medCell=`<div style="display:flex;flex-direction:column;gap:2px">
       ${vacNames?`<div style="font-size:9px;font-weight:800;color:#1b5e20;background:#e8f5e9;border-radius:3px;padding:1px 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">💉 ${vacNames}</div>`:(wVacDay?`<div style="font-size:9px;font-weight:800;color:#c62828;background:#ffebee;border-radius:3px;padding:1px 4px;white-space:nowrap">💉 روز واکسن</div>`:'')}
+      ${plainWin.map(w=>`<div style="font-size:9px;font-weight:800;color:#0277bd;background:#e1f5fe;border-radius:3px;padding:1px 4px;white-space:nowrap">💧 از ${Math.floor(((w.start%24)+24)%24)}: آب ساده</div>`).join('')}
       ${wPlan.length?`<div title="${planTitle}" onclick="toast(this.title,7000)" style="font-size:9px;font-weight:700;color:#00695c;background:#e0f2f1;border-radius:3px;padding:1px 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:78px;cursor:pointer">📋 ${_esc(wPlan[0].text||'')}${wPlan.length>1?' +'+(wPlan.length-1):''}</div>`:''}
       <div style="display:flex;align-items:center;gap:3px">
         <span style="font-size:9px;color:#1a5276;flex:1;line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:60px">${medFirst}${medMore}</span>
@@ -11601,11 +11620,10 @@ function cancelWkEdit(prefix){
 }
 async function initWorkers(){
   setDefaultDates(['wk-start','wkp-date','wkb-date']);
-  /* همیشه نسخهٔ تازهٔ سرور را بگیر تا تغییرهایی که «حواله‌ها» یا گوشی دیگر روی خرید/پرداخت کارگر زده دیده شود */
   const [workers,payments,purchases]=await Promise.all([
-    refreshCloudKey('workers').then(v=>v||[]),
-    refreshCloudKey('workerPayments').then(v=>v||[]),
-    refreshCloudKey('workerPurchases').then(v=>v||[])
+    cloudGet('workers').then(v=>v||[]),
+    cloudGet('workerPayments').then(v=>v||[]),
+    cloudGet('workerPurchases').then(v=>v||[])
   ]);
   window._wkCache={workers,payments,purchases};
   renderWorkersList(workers);
