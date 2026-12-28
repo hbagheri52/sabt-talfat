@@ -428,6 +428,14 @@ if('serviceWorker' in navigator){
         <button class="btn-save" style="margin-top:0;background:#e65100" onclick="copyMedFrom('replace')">♻️ جایگزین کن</button>
       </div>
     </div>
+    <div class="card" style="border:2px solid #6a1b9a">
+      <h3>📌 برنامهٔ آماده برای دورهٔ بعد</h3>
+      <p style="font-size:11px;color:#999;margin:0 0 8px">هر بار که برنامهٔ دارو یا روزهای واکسن را عوض کنی، خودکار همین‌جا ذخیره می‌شود. در دورهٔ بعد فقط «آوردن» را بزن تا همهٔ لیست و روزها بیاید.</p>
+      <div style="display:flex;gap:8px;margin-top:8px">
+        <button class="btn-save" style="margin-top:0" onclick="loadMedTemplate('add')">➕ آوردن به برنامهٔ فعلی</button>
+        <button class="btn-save" style="margin-top:0;background:#e65100" onclick="loadMedTemplate('replace')">♻️ جایگزین کن</button>
+      </div>
+    </div>
     <div class="card">
       <h3>💊 برنامه‌ی دارو/ویتامینِ آب</h3>
       <div id="medList"></div>
@@ -691,6 +699,15 @@ function todayJalaliStr(){
 }
 
 /* ═══ Supabase مستقیم (بدون VPN) ═══ */
+// بعضی ردیف‌ها در Supabase مقدارشان رشته‌ی JSON است (مثل periods)؛ قبل از استفاده بازشان می‌کنیم
+function jparse(v){
+  if(typeof v==='string'){
+    const t=v.trim();
+    if(t[0]==='['||t[0]==='{'){try{return JSON.parse(t);}catch{}}
+  }
+  return v;
+}
+function asArr(v){v=jparse(v);return Array.isArray(v)?v:[];}
 async function sbGet(k){
   if(!FARM||!SB_URL)return null;
   try{
@@ -699,7 +716,7 @@ async function sbGet(k){
     const d=await r.json();
     if(!Array.isArray(d)||!d.length)return null;
     if(d[0].value===null||d[0].value===undefined)return'NOT_FOUND';
-    return{value:d[0].value,updatedAt:d[0].updated_at};
+    return{value:jparse(d[0].value),updatedAt:d[0].updated_at};
   }catch{return null;}
 }
 async function sbSet(k,v){
@@ -758,7 +775,7 @@ async function loadWaterLogBestEffort(){
 async function cfGet(k){
   try{
     const cached=localStorage.getItem(k);
-    if(cached){const v=JSON.parse(cached);if(v!==null&&v!==undefined)return v;}
+    if(cached){const v=jparse(JSON.parse(cached));if(v!==null&&v!==undefined)return v;}
   }catch{}
   const fresh=await cfGetFresh(k);
   return fresh==='CONFIRMED_EMPTY'?null:fresh;
@@ -849,7 +866,7 @@ async function findPeriodByCode(code){
     const r=await fetch(`${SB_URL}/rest/v1/kv_store?farm=eq.FARM2020&key=eq.periods&select=value&limit=1`,{headers:{'apikey':SB_KEY,'Authorization':'Bearer '+SB_KEY},signal:AbortSignal.timeout(15000)});
     if(r.ok){
       const d=await r.json();
-      const periods=Array.isArray(d)&&d.length?d[0].value:null;
+      const periods=jparse(Array.isArray(d)&&d.length?d[0].value:null);
       if(Array.isArray(periods)){
         const p=periods.find(x=>
           (x.code&&String(x.code).toUpperCase()===target)||
@@ -866,7 +883,7 @@ async function findPeriodByCode(code){
       const d=await r.json();
       for(const row of (d||[])){
         const farm=row.farm;
-        const periods=row.value;
+        const periods=jparse(row.value);
         if(!Array.isArray(periods)) continue;
         const p=periods.find(x=>
           (x.code&&String(x.code).toUpperCase()===target)||
@@ -886,7 +903,11 @@ async function doLogin(){
   if(!code){toast('⚠️ کد را وارد کن');return;}
   toast('🔄 در حال جستجو...',5000);
   const result=await findPeriodByCode(code);
-  if(!result){toast('⚠️ کد پیدا نشد',3000);return;}
+  if(!result){
+    if(window.__fpbErr||window.__fpbStatus)toast('⚠️ اتصال به سرور برقرار نشد — اینترنت را چک کن',4000);
+    else toast('⚠️ کد پیدا نشد',3000);
+    return;
+  }
   const {period:p,farm}=result;
   const act=await isPeriodActiveNow(p,farm);
   if(act===false){toast('⛔ این دوره فعال نیست — کد دوره‌ی جاری را وارد کن',4500);return;}
@@ -2307,22 +2328,52 @@ function isPreDawnTime(l){
 async function loadMedSchedule(){
   setTimeout(()=>{try{loadMedCopyOptions();}catch(e){}},800);
   // اینجا هم از cfGetFresh استفاده می‌کنیم، نه cfGet — همون دلیلِ بالا
-  const raw=await cfGetFresh(`waterMedSchedule_${PERIOD_ID}`);
-  MED_SCHEDULE=Array.isArray(raw)?raw:(raw==='CONFIRMED_EMPTY'?[]:(await cfGet(`waterMedSchedule_${PERIOD_ID}`))||[]);
-  const vraw=await cfGetFresh(`waterVaccineDays_${PERIOD_ID}`);
-  VACCINE_DAYS=Array.isArray(vraw)?vraw:(vraw==='CONFIRMED_EMPTY'?[]:(await cfGet(`waterVaccineDays_${PERIOD_ID}`))||[]);
-  const fraw=await cfGetFresh(`waterFanTemp_${PERIOD_ID}`);
-  FAN_TEMP_SCHEDULE=Array.isArray(fraw)?fraw:(fraw==='CONFIRMED_EMPTY'?[]:(await cfGet(`waterFanTemp_${PERIOD_ID}`))||[]);
+  const raw=jparse(await cfGetFresh(`waterMedSchedule_${PERIOD_ID}`));
+  MED_SCHEDULE=asArr(raw);
+  if(!MED_SCHEDULE.length&&raw!=='CONFIRMED_EMPTY')MED_SCHEDULE=asArr(await cfGet(`waterMedSchedule_${PERIOD_ID}`));
+  const vraw=jparse(await cfGetFresh(`waterVaccineDays_${PERIOD_ID}`));
+  VACCINE_DAYS=asArr(vraw);
+  if(!VACCINE_DAYS.length&&vraw!=='CONFIRMED_EMPTY')VACCINE_DAYS=asArr(await cfGet(`waterVaccineDays_${PERIOD_ID}`));
+  const fraw=jparse(await cfGetFresh(`waterFanTemp_${PERIOD_ID}`));
+  FAN_TEMP_SCHEDULE=asArr(fraw);
+  if(!FAN_TEMP_SCHEDULE.length&&fraw!=='CONFIRMED_EMPTY')FAN_TEMP_SCHEDULE=asArr(await cfGet(`waterFanTemp_${PERIOD_ID}`));
   await loadTempPlanOv();
 }
 async function saveMedSchedule(){
   MED_SCHEDULE.sort((a,b)=>(a.day||0)-(b.day||0));
   await cfSet(`waterMedSchedule_${PERIOD_ID}`,MED_SCHEDULE);
+  saveMedTemplate();
+}
+/* ═══ برنامه‌ی آماده — مستقل از دوره، برای بردن به دوره‌ی بعد ═══ */
+async function saveMedTemplate(){
+  try{
+    if(!MED_SCHEDULE.length&&!VACCINE_DAYS.length)return;
+    await cfSet('waterMedTemplate',{items:MED_SCHEDULE,vaccineDays:VACCINE_DAYS,updatedAt:new Date().toISOString()});
+  }catch(e){}
+}
+async function loadMedTemplate(mode){
+  const raw=jparse(await cfGetFresh('waterMedTemplate'));
+  const t=(raw&&typeof raw==='object')?raw:null;
+  const items=Array.isArray(t&&t.items)?t.items:[];
+  const vdays=Array.isArray(t&&t.vaccineDays)?t.vaccineDays:[];
+  if(!items.length&&!vdays.length){toast('⚠️ هنوز برنامه‌ی ذخیره‌شده‌ای نیست');return;}
+  if(mode==='replace'&&!confirm('برنامه‌ی فعلی این دوره پاک و با برنامه‌ی ذخیره‌شده جایگزین شود؟'))return;
+  const base=mode==='replace'?[]:MED_SCHEDULE.slice();
+  const seen=new Set(base.map(m=>JSON.stringify(m)));
+  let added=0;
+  items.forEach(m=>{const k=JSON.stringify(m);if(!seen.has(k)){seen.add(k);base.push(JSON.parse(k));added++;}});
+  MED_SCHEDULE=base;
+  const vset=new Set(mode==='replace'?[]:VACCINE_DAYS);vdays.forEach(d=>vset.add(d));
+  VACCINE_DAYS=[...vset];
+  await saveMedSchedule();await saveVaccineDays();
+  renderMedList();renderVaccineList();renderTodayMedBanner();
+  toast(`✅ ${toPersian(added)} برنامه و ${toPersian(vdays.length)} روز واکسن آورده شد`);
 }
 /* ═══ روزهای واکسن — فقط شماره‌ی روز؛ خودکار برای هر ۳ تانک اعمال می‌شه، نیازی به تایپِ جدا نیست ═══ */
 async function saveVaccineDays(){
   VACCINE_DAYS.sort((a,b)=>a-b);
   await cfSet(`waterVaccineDays_${PERIOD_ID}`,VACCINE_DAYS);
+  saveMedTemplate();
 }
 function renderVaccineList(){
   const el=document.getElementById('vaccineList');
@@ -2586,7 +2637,7 @@ async function quickAddMed(){
 }
 async function loadMedCopyOptions(){
   const sel=document.getElementById('medCopyFrom');if(!sel)return;
-  let ps=await cfGetFresh('periods');if(!Array.isArray(ps))ps=(await cfGet('periods'))||[];
+  let ps=jparse(await cfGetFresh('periods'));if(!Array.isArray(ps))ps=asArr(await cfGet('periods'));
   ps=ps.filter(p=>p&&p.id&&p.id!==PERIOD_ID&&!p.draft);
   ps.sort((a,b)=>String(b.date||'').localeCompare(String(a.date||'')));
   sel.innerHTML='<option value="">— دوره را انتخاب کن —</option>'+ps.map(p=>`<option value="${p.id}">${(p.name||p.code||p.id)}${p.date?' — '+p.date:''}</option>`).join('');
@@ -2596,8 +2647,8 @@ async function copyMedFrom(mode){
   if(!id){toast('⚠️ دوره را انتخاب کن');return;}
   const raw=await cfGetFresh(`waterMedSchedule_${id}`);
   const vraw=await cfGetFresh(`waterVaccineDays_${id}`);
-  const items=Array.isArray(raw)?raw:[];
-  const vdays=Array.isArray(vraw)?vraw:[];
+  const items=asArr(raw);
+  const vdays=asArr(vraw);
   if(!items.length&&!vdays.length){toast('⚠️ این دوره برنامه‌ای ثبت‌شده ندارد');return;}
   if(mode==='replace'&&!confirm('برنامه‌ی فعلی این دوره پاک و با برنامه‌ی دوره‌ی انتخاب‌شده جایگزین شود؟'))return;
   const base=mode==='replace'?[]:MED_SCHEDULE.slice();
