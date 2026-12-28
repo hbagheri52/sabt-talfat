@@ -2455,18 +2455,25 @@ async function bgRefreshEntries(){
   _bgRefreshing=true;
   try{
     const key=`e_${aId}`;
-    const before=JSON.stringify(lsG(key))+JSON.stringify(lsG('tempPlan_'+aId));
+    const gk=['workers','workerPayments','workerPurchases','expenses'];
+    const snap=()=>[key,...gk].map(k=>JSON.stringify(lsG(k))).join('|')+'|'+JSON.stringify(lsG('tempPlan_'+aId));
+    const before=snap();
     await freshEntries(key);
+    await Promise.all(gk.map(k=>freshEntries(k)));
     await loadTempPlan();
-    const after=JSON.stringify(lsG(key))+JSON.stringify(lsG('tempPlan_'+aId));
+    const after=snap();
     if(before!==after&&!document.querySelector('[id$="Modal"].show')){
       const act=id=>{const el=document.getElementById(id);return el&&el.classList.contains('active');};
       if(act('pg-home')&&typeof renderHome==='function')renderHome();
       else if(act('pg-card')&&typeof renderCard==='function')renderCard(cardMode);
+      else if(act('pg-workers')&&typeof initWorkers==='function')initWorkers();
+      else if(act('pg-expenses')&&typeof initExpenses==='function')initExpenses();
     }
   }catch(e){}
   finally{_bgRefreshing=false;}
 }
+/* وقتی «حواله‌ها» در تب/پنجرهٔ دیگر چیزی ذخیره می‌کند، همان لحظه اینجا هم تازه شود */
+window.addEventListener('storage',ev=>{if(ev.key&&String(ev.key).indexOf('daftar-havale-')===0)setTimeout(bgRefreshEntries,400);});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)bgRefreshEntries();});
 window.addEventListener('online',()=>{bgRefreshEntries();});
 setInterval(bgRefreshEntries,60000);
@@ -11548,10 +11555,11 @@ function cancelWkEdit(prefix){
 }
 async function initWorkers(){
   setDefaultDates(['wk-start','wkp-date','wkb-date']);
+  /* همیشه نسخهٔ تازهٔ سرور را بگیر تا تغییرهایی که «حواله‌ها» یا گوشی دیگر روی خرید/پرداخت کارگر زده دیده شود */
   const [workers,payments,purchases]=await Promise.all([
-    cloudGet('workers').then(v=>v||[]),
-    cloudGet('workerPayments').then(v=>v||[]),
-    cloudGet('workerPurchases').then(v=>v||[])
+    refreshCloudKey('workers').then(v=>v||[]),
+    refreshCloudKey('workerPayments').then(v=>v||[]),
+    refreshCloudKey('workerPurchases').then(v=>v||[])
   ]);
   window._wkCache={workers,payments,purchases};
   renderWorkersList(workers);
