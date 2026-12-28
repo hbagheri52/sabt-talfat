@@ -501,8 +501,13 @@ if('serviceWorker' in navigator){
       <div id="vaccineList"></div>
       <div class="med-add-row">
         <input type="number" id="vaccineDay" placeholder="روزِ واکسن (مثلاً ۱۲)" min="1">
+        <input type="number" id="vaccineHourIn" placeholder="ساعت واکسن (پیش‌فرض ۸)" min="0" max="23">
+      </div>
+      <div class="med-add-row">
+        <input type="text" id="vaccineName" placeholder="نام واکسن (اختیاری — در کارت جوجه هم دیده می‌شود)">
         <button style="flex:none;width:auto" onclick="addVaccineDay()">➕ افزودن</button>
       </div>
+      <p style="font-size:11px;color:#2e7d32;margin:6px 0 0">💧 از ۱۲ ساعت قبل از ساعت واکسن، خودکار روی هر ۳ تانک «آب ساده — فردا/امروز واکسن داریم» نشان داده می‌شود. این واکسن‌ها همان لیستِ تب «واکسن» کارت جوجه‌اند.</p>
     </div>
     </div>
     <div class="settings-tab" id="setTabFan" style="display:none">
@@ -2200,6 +2205,7 @@ async function submitBackfill(){
 /* ═══ برنامه‌ی دارو/ویتامینِ آب — فقط از تنظیمات قابل‌ویرایشه، توی صفحه‌ی اصلی فقط «امروز» نشون داده می‌شه ═══ */
 let MED_SCHEDULE=[];
 let VACCINE_DAYS=[];
+let VAC_LIST=[]; // واکسن‌های مشترک با کارت جوجه: {id,name,day,hour,route,note}
 let FAN_TEMP_SCHEDULE=[];
 
 /* ═══ برنامه‌ی دما (مشترک بین آپ آب و کارت جوجه) ═══
@@ -2334,6 +2340,7 @@ async function loadMedSchedule(){
   const vraw=jparse(await cfGetFresh(`waterVaccineDays_${PERIOD_ID}`));
   VACCINE_DAYS=asArr(vraw);
   if(!VACCINE_DAYS.length&&vraw!=='CONFIRMED_EMPTY')VACCINE_DAYS=asArr(await cfGet(`waterVaccineDays_${PERIOD_ID}`));
+  VAC_LIST=asArr(jparse(await cfGetFresh(`vac_${PERIOD_ID}`)));
   const fraw=jparse(await cfGetFresh(`waterFanTemp_${PERIOD_ID}`));
   FAN_TEMP_SCHEDULE=asArr(fraw);
   if(!FAN_TEMP_SCHEDULE.length&&fraw!=='CONFIRMED_EMPTY')FAN_TEMP_SCHEDULE=asArr(await cfGet(`waterFanTemp_${PERIOD_ID}`));
@@ -2347,8 +2354,8 @@ async function saveMedSchedule(){
 /* ═══ برنامه‌ی آماده — مستقل از دوره، برای بردن به دوره‌ی بعد ═══ */
 async function saveMedTemplate(){
   try{
-    if(!MED_SCHEDULE.length&&!VACCINE_DAYS.length)return;
-    await cfSet('waterMedTemplate',{items:MED_SCHEDULE,vaccineDays:VACCINE_DAYS,updatedAt:new Date().toISOString()});
+    if(!MED_SCHEDULE.length&&!VACCINE_DAYS.length&&!VAC_LIST.length)return;
+    await cfSet('waterMedTemplate',{items:MED_SCHEDULE,vaccineDays:VACCINE_DAYS,vaccines:VAC_LIST,updatedAt:new Date().toISOString()});
   }catch(e){}
 }
 async function loadMedTemplate(mode){
@@ -2356,7 +2363,8 @@ async function loadMedTemplate(mode){
   const t=(raw&&typeof raw==='object')?raw:null;
   const items=Array.isArray(t&&t.items)?t.items:[];
   const vdays=Array.isArray(t&&t.vaccineDays)?t.vaccineDays:[];
-  if(!items.length&&!vdays.length){toast('⚠️ هنوز برنامه‌ی ذخیره‌شده‌ای نیست');return;}
+  const tvacs=Array.isArray(t&&t.vaccines)?t.vaccines:[];
+  if(!items.length&&!vdays.length&&!tvacs.length){toast('⚠️ هنوز برنامه‌ی ذخیره‌شده‌ای نیست');return;}
   if(mode==='replace'&&!confirm('برنامه‌ی فعلی این دوره پاک و با برنامه‌ی ذخیره‌شده جایگزین شود؟'))return;
   const base=mode==='replace'?[]:MED_SCHEDULE.slice();
   const seen=new Set(base.map(m=>JSON.stringify(m)));
@@ -2365,9 +2373,12 @@ async function loadMedTemplate(mode){
   MED_SCHEDULE=base;
   const vset=new Set(mode==='replace'?[]:VACCINE_DAYS);vdays.forEach(d=>vset.add(d));
   VACCINE_DAYS=[...vset];
-  await saveMedSchedule();await saveVaccineDays();
+  if(mode==='replace')VAC_LIST=[];
+  tvacs.forEach(v=>{if(!VAC_LIST.some(x=>x.day===v.day&&x.name===v.name))VAC_LIST.push({...v,id:'vac_'+Date.now()+'_'+Math.random().toString(36).slice(2,6)});});
+  VAC_LIST.sort((a,b)=>a.day-b.day);
+  await saveMedSchedule();await saveVaccineDays();await saveVacList();
   renderMedList();renderVaccineList();renderTodayMedBanner();
-  toast(`✅ ${toPersian(added)} برنامه و ${toPersian(vdays.length)} روز واکسن آورده شد`);
+  toast(`✅ ${toPersian(added)} برنامه و ${toPersian(vdays.length+tvacs.length)} واکسن آورده شد`);
 }
 /* ═══ روزهای واکسن — فقط شماره‌ی روز؛ خودکار برای هر ۳ تانک اعمال می‌شه، نیازی به تایپِ جدا نیست ═══ */
 async function saveVaccineDays(){
@@ -2375,29 +2386,52 @@ async function saveVaccineDays(){
   await cfSet(`waterVaccineDays_${PERIOD_ID}`,VACCINE_DAYS);
   saveMedTemplate();
 }
+/* واکسن‌های مؤثر: لیستِ مشترک با کارت جوجه (vac_) + روزهای قدیمیِ فقط‌روز */
+const VAC_DEFAULT_HOUR=8, VAC_PLAIN_HOURS=12;
+function effVaccines(){
+  const out=VAC_LIST.filter(v=>v&&v.day>0).map(v=>({id:v.id,day:+v.day,hour:(v.hour!=null&&v.hour!=='')?+v.hour:VAC_DEFAULT_HOUR,name:v.name||'واکسن',legacy:false}));
+  VACCINE_DAYS.forEach(d=>{if(!out.some(x=>x.day===d))out.push({id:null,day:d,hour:null,name:'واکسن',legacy:true,d});});
+  return out.sort((a,b)=>a.day-b.day);
+}
+// پنجره‌ی «آب ساده»: از ۱۲ ساعت قبل تا ساعتِ واکسن (برحسب ساعتِ مطلق از شروعِ روز ۱)
+function vacWindow(v){
+  if(v.legacy){const sm=(CFG.vaccineRemindHour||0)+(CFG.vaccineRemindMinute||0)/60;return{start:(v.day-2)*24+sm,end:(v.day-1)*24};}
+  return{start:(v.day-1)*24+v.hour-VAC_PLAIN_HOURS,end:(v.day-1)*24+v.hour};
+}
 function renderVaccineList(){
   const el=document.getElementById('vaccineList');
-  if(!VACCINE_DAYS.length){el.innerHTML='<div style="color:#999;font-size:12px;padding:6px 0">هنوز روزِ واکسنی اضافه نشده</div>';return;}
-  el.innerHTML=VACCINE_DAYS.map((d,idx)=>
-    `<div class="med-list-row"><span class="d">روز ${toPersian(d)}</span><span class="t">💉 روزِ واکسن</span>
-      <button onclick="deleteVaccineDay(${idx})">حذف</button></div>`
-  ).join('');
+  const list=effVaccines();
+  if(!list.length){el.innerHTML='<div style="color:#999;font-size:12px;padding:6px 0">هنوز روزِ واکسنی اضافه نشده</div>';return;}
+  el.innerHTML=list.map((v,idx)=>{
+    const w=vacWindow(v),sd=Math.floor(w.start/24)+1,sh=((w.start%24)+24)%24;
+    const info=v.legacy?'':`<div style="font-size:11px;color:#2e7d32">💧 آب ساده از ${toPersian(sd)}م روز ساعت ${toPersian(Math.floor(sh))}</div>`;
+    return `<div class="med-list-row"><span class="d">روز ${toPersian(v.day)}</span><span class="t">💉 ${v.name}${v.legacy?'':' — ساعت '+toPersian(v.hour)}${info}</span>
+      <button onclick="deleteVaccineAt(${idx})">حذف</button></div>`;
+  }).join('');
 }
+async function refreshVacList(){const r=asArr(jparse(await cfGetFresh(`vac_${PERIOD_ID}`)));VAC_LIST=r;}
+async function saveVacList(){await cfSet(`vac_${PERIOD_ID}`,VAC_LIST);saveMedTemplate();}
 async function addVaccineDay(){
   const day=+document.getElementById('vaccineDay').value;
   if(!day){toast('⚠️ شماره‌ی روز رو وارد کن');return;}
-  if(!VACCINE_DAYS.includes(day))VACCINE_DAYS.push(day);
-  document.getElementById('vaccineDay').value='';
+  const hRaw=document.getElementById('vaccineHourIn').value;
+  const hour=hRaw===''?VAC_DEFAULT_HOUR:Math.max(0,Math.min(23,+hRaw||0));
+  const name=document.getElementById('vaccineName').value.trim()||'واکسن';
+  await refreshVacList(); // اگر هم‌زمان در کارت جوجه چیزی عوض شده، روی آن اضافه شود
+  VAC_LIST.push({id:'vac_'+Date.now(),name,day,route:'خوراکی',note:'',hour});
+  VAC_LIST.sort((a,b)=>a.day-b.day);
+  ['vaccineDay','vaccineHourIn','vaccineName'].forEach(id=>document.getElementById(id).value='');
   renderVaccineList();
-  // ساعتِ یادآوری یه تنظیمِ مشترکه (برای همه‌ی روزهای واکسن یکیه)، پس همینجا با خودِ روز ذخیره‌ش می‌کنیم — نیازی به دکمه‌ی جدا نیست
-  await Promise.all([saveVaccineDays(), saveVaccineHour(true)]);
-  toast('✅ روز و ساعتِ یادآوری ذخیره شد');
+  await Promise.all([saveVacList(),saveVaccineHour(true)]);
+  toast('✅ واکسن ثبت شد؛ ۱۲ ساعت قبلش آب ساده خودکار نشان داده می‌شود');
 }
-async function deleteVaccineDay(idx){
-  VACCINE_DAYS.splice(idx,1);
-  renderVaccineList();
-  await saveVaccineDays();
+async function deleteVaccineAt(idx){
+  const v=effVaccines()[idx];if(!v)return;
+  if(v.legacy){VACCINE_DAYS=VACCINE_DAYS.filter(d=>d!==v.day);await saveVaccineDays();}
+  else{await refreshVacList();VAC_LIST=VAC_LIST.filter(x=>x.id!==v.id);await saveVacList();}
+  renderVaccineList();renderTodayMedBanner();
 }
+async function deleteVaccineDay(idx){return deleteVaccineAt(idx);}
 /* ═══ تهویه/دما — بازه‌ی روزی → تعدادِ فن + دمای مطلوب؛ کنارِ دایره‌ی روز روی صفحه‌ی اصلی نشون داده می‌شه ═══ */
 const FAN_TYPES=[
   {key:'small',label:'کوچک',px:28,c1:'#43a047',c2:'#43a047',boxed:false},
@@ -2596,20 +2630,23 @@ function openMedList(){
   const weekly=MED_SCHEDULE.filter(m=>m.type==='weekday');
   let maxDay=42;
   MED_SCHEDULE.forEach(m=>{if(m.type!=='weekday')maxDay=Math.max(maxDay,m.toDay||m.day||0);});
-  VACCINE_DAYS.forEach(d=>{maxDay=Math.max(maxDay,d);});
+  effVaccines().forEach(v=>{maxDay=Math.max(maxDay,v.day);});
+  const vacByDay={},plainByDay={};
+  effVaccines().forEach(v=>{(vacByDay[v.day]=vacByDay[v.day]||[]).push(v);const w=vacWindow(v),sd=Math.floor(w.start/24)+1,sh=Math.floor(((w.start%24)+24)%24);if(sd>=1){(plainByDay[sd]=plainByDay[sd]||[]).push({v,sh});}});
   let html='';
   if(weekly.length){
     html+=`<div class="card" style="border:2px solid #6a1b9a"><h3 style="color:#6a1b9a">🗓️ هفتگی</h3>`+weekly.map(m=>`<div style="padding:5px 0;font-size:13px">${m.important?'⚠️ ':'• '}<b>${m.text}</b> <span style="color:#6a1b9a;font-size:11px">— ${(m.weekdays||[]).map(w=>WEEKDAY_TAG[w]).join('، ')}</span></div>`).join('')+`</div>`;
   }
   let any=false;
   for(let d=1;d<=maxDay;d++){
-    const items=_medItemsOnDay(d),vac=VACCINE_DAYS.includes(d);
-    if(!items.length&&!vac)continue;
+    const items=_medItemsOnDay(d),vacs=vacByDay[d]||[],plains=plainByDay[d]||[];
+    if(!items.length&&!vacs.length&&!plains.length)continue;
     any=true;
     const isToday=age===d,isPast=age!=null&&d<age;
     html+=`<div class="card" style="${isToday?'border:3px solid #e65100;background:#fff8f0':(isPast?'opacity:.55':'')}">
       <h3 style="margin:0 0 4px;color:${isToday?'#e65100':'#1b5e20'}">${_medDayLabel(d)}${isToday?' — امروز 👈':(age!=null&&d===age+1?' — فردا':'')}</h3>
-      ${vac?'<div style="padding:4px 0;font-size:13px;font-weight:900;color:#c62828">💉 روزِ واکسن</div>':''}
+      ${plains.map(x=>`<div style="padding:4px 0;font-size:13px;font-weight:900;color:#0277bd">💧 از ساعت ${toPersian(x.sh)}: فقط آب ساده (${x.v.day>d?'فردا':'امروز'} واکسن)</div>`).join('')}
+      ${vacs.map(v=>`<div style="padding:4px 0;font-size:13px;font-weight:900;color:#c62828">💉 ${v.name}${v.legacy?'':' — ساعت '+toPersian(v.hour)}</div>`).join('')}
       ${items.map(_medRowHtml).join('')}
     </div>`;
   }
@@ -2658,7 +2695,12 @@ async function copyMedFrom(mode){
   MED_SCHEDULE=base;
   const vset=new Set(mode==='replace'?[]:VACCINE_DAYS);vdays.forEach(d=>vset.add(d));
   VACCINE_DAYS=[...vset];
-  await saveMedSchedule();await saveVaccineDays();
+  // واکسن‌های نام‌دار (مشترک با کارت جوجه)
+  const vl=asArr(jparse(await cfGetFresh(`vac_${id}`)));
+  if(mode==='replace')VAC_LIST=[];
+  vl.forEach(v=>{if(!VAC_LIST.some(x=>x.day===v.day&&x.name===v.name))VAC_LIST.push({...v,id:'vac_'+Date.now()+'_'+Math.random().toString(36).slice(2,6)});});
+  VAC_LIST.sort((a,b)=>a.day-b.day);
+  await saveMedSchedule();await saveVaccineDays();await saveVacList();
   renderMedList();renderVaccineList();renderTodayMedBanner();
   toast(`✅ ${toPersian(added)} برنامه و ${toPersian(vdays.length)} روز واکسن آورده شد`);
 }
@@ -2798,7 +2840,14 @@ function vaccineOverride(day){
   // پیامِ «امروز واکسنه» رو دیگه به‌عنوانِ پرکننده‌ی خالی‌های خودِ روزِ واکسن نشون نمی‌دیم — چون معمولاً برای همون روز
   // برنامه‌ی دقیقِ ساعتیِ خودِ واکسن و داروی بعدش رو جدا می‌نویسی؛ بعدِ تمومِ اونا، اگه چیزی ننوشتی، باید ساده «آب ساده» باشه.
   // فقط یادآوریِ «فردا واکسنه» (روزِ قبل) می‌مونه، چون اون یه هشدارِ روبه‌جلوئه، نه پرکننده‌ی خالی.
-  if(VACCINE_DAYS.includes(day+1)&&nowMin>=remindMin)return{text:'فردا واکسنه — از الان فقط آب ساده',important:true};
+  const nowAbs=(day-1)*24+now.getHours()+now.getMinutes()/60;
+  for(const v of effVaccines()){
+    const w=vacWindow(v);
+    if(nowAbs>=w.start&&nowAbs<w.end){
+      const when=v.day>day?'فردا واکسن داریم':'امروز ساعت '+toPersian(v.hour)+' واکسن داریم';
+      return{text:'💧 آب ساده — '+when+(v.name&&v.name!=='واکسن'?' ('+v.name+')':'')+' — دارو و ویتامین نده',important:true,vac:true};
+    }
+  }
   return null;
 }
 function renderTodayMedBanner(){
@@ -2809,7 +2858,8 @@ function renderTodayMedBanner(){
     // برنامه‌های مخصوصِ همین ساعت (مثلاً خودِ واکسن یا ویتامینِ بعدِ واکسن که برای روزِ واکسن گذاشتی) همیشه اولویت دارن؛
     // پیامِ «واکسنه/فردا واکسنه» فقط وقتی نشون داده می‌شه که برای این ساعت هیچ برنامه‌ی دیگه‌ای فعال نباشه (پرکنندهٔ خالی‌ها، نه بازنویسِ همه‌چیز)
     let items=age!=null?pickActiveMedItems(age,i):[];
-    if(!items.length)items=vac?[vac]:[{text:'💧 آب ساده',important:false,plain:true}];
+    if(vac)items=[vac]; // ۱۲ ساعت قبل از واکسن: فقط آب ساده، روی بقیه‌ی برنامه اولویت دارد
+    else if(!items.length)items=[{text:'💧 آب ساده',important:false,plain:true}];
     el.style.display='block';
     el.classList.toggle('important',items.some(it=>it.important));
     el.innerHTML=items.map(it=>it.plain?it.text:(it.important?'⚠️ ':'')+it.text).join('<hr style="border:none;border-top:1px solid rgba(255,255,255,.35);margin:6px 0">');
