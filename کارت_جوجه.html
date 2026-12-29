@@ -3547,7 +3547,7 @@ async function showPeriodSelector(){
   document.getElementById('pg-selector').classList.add('on');
   document.querySelectorAll('.nav button').forEach(b=>b.classList.remove('on'));
   const _fl=document.getElementById('psFarmLabel');if(_fl)_fl.textContent='مزرعه: '+FARM;
-  const _hf2=document.getElementById('hdFarm');if(_hf2)_hf2.textContent='🏡 '+FARM+' · v1210c';
+  const _hf2=document.getElementById('hdFarm');if(_hf2)_hf2.textContent='🏡 '+FARM+' · v1210d';
   const local=lsG('periods')||[];
   if(local.length){window._allPeriods=local;_renderPeriodList(local);}
   try{
@@ -3693,7 +3693,7 @@ async function selectPeriod(id){
     await cloudSet('active',id);
   }
   ensureViewBanner();
-  const _hf3=document.getElementById('hdFarm');if(_hf3)_hf3.textContent='🏡 '+FARM+' · v1210c';
+  const _hf3=document.getElementById('hdFarm');if(_hf3)_hf3.textContent='🏡 '+FARM+' · v1210d';
   document.querySelectorAll('.pg').forEach(p=>p.classList.remove('on'));
   document.getElementById('pg-home').classList.add('on');
   document.querySelectorAll('.nav button').forEach(b=>b.classList.remove('on'));
@@ -3707,7 +3707,7 @@ async function selectPeriod(id){
 async function initApp(){
   const s=todayJ();
   // hdDate از setHdDate مدیریت میشه
-  const _hf=document.getElementById('hdFarm');if(_hf)_hf.textContent='🏡 '+FARM+' · v1210c';
+  const _hf=document.getElementById('hdFarm');if(_hf)_hf.textContent='🏡 '+FARM+' · v1210d';
   // اول از localStorage نشون بده (بدون انتظار)
   renderHome();
   loadCardNames();
@@ -4544,7 +4544,6 @@ async function checkVaccineAlert(todayAge,periodName){
   const today=list.filter(v=>v.day===todayAge);
   const nowHour=new Date().getHours();
   let html='';
-  try{html+=checkPlainWaterAlert(todayAge,await vacAllWindows(aId));}catch(e){}
   if(today.length&&nowHour>=6&&nowHour<10){
     const names=today.map(v=>v.name).join('، ');
     html+=`<div style="background:linear-gradient(135deg,#c62828,#ef5350);color:#fff;border-radius:14px;padding:14px 16px;margin-bottom:10px;display:flex;align-items:center;gap:12px;box-shadow:0 4px 16px rgba(198,40,40,.4);animation:pulseR 1.2s infinite alternate">
