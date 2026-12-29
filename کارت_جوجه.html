@@ -1255,7 +1255,12 @@ textarea.med-font{border-radius:12px;font-size:13px;}
         <label><input type="checkbox" class="mp-tank" value="2" checked> ۵و۶</label>
         <label style="color:#c62828;font-weight:800"><input type="checkbox" id="mp-imp"> ⚠️ مهم</label>
       </div>
-      <button class="btn btn-g" style="width:100%" onclick="mpAdd()">➕ افزودن به برنامه</button>
+      <input type="hidden" id="mp-edit" value="">
+      <div id="mp-editnote" style="display:none;font-size:12px;color:#e65100;font-weight:800;margin-bottom:6px"></div>
+      <div class="btn-row">
+        <button class="btn btn-g" style="flex:1" id="mp-savebtn" onclick="mpAdd()">➕ افزودن به برنامه</button>
+        <button class="btn btn-out" style="display:none" id="mp-cancelbtn" onclick="mpCancelEdit()">✖ انصراف</button>
+      </div>
       <div id="mp-list" style="margin-top:12px"></div>
       <div style="margin-top:12px;padding-top:10px;border-top:1px dashed #bbb">
         <div style="font-weight:800;font-size:13px;margin-bottom:6px">📥 کپی برنامه از دورهٔ قبل</div>
@@ -3547,7 +3552,7 @@ async function showPeriodSelector(){
   document.getElementById('pg-selector').classList.add('on');
   document.querySelectorAll('.nav button').forEach(b=>b.classList.remove('on'));
   const _fl=document.getElementById('psFarmLabel');if(_fl)_fl.textContent='مزرعه: '+FARM;
-  const _hf2=document.getElementById('hdFarm');if(_hf2)_hf2.textContent='🏡 '+FARM+' · v1210d';
+  const _hf2=document.getElementById('hdFarm');if(_hf2)_hf2.textContent='🏡 '+FARM+' · v1210e';
   const local=lsG('periods')||[];
   if(local.length){window._allPeriods=local;_renderPeriodList(local);}
   try{
@@ -3693,7 +3698,7 @@ async function selectPeriod(id){
     await cloudSet('active',id);
   }
   ensureViewBanner();
-  const _hf3=document.getElementById('hdFarm');if(_hf3)_hf3.textContent='🏡 '+FARM+' · v1210d';
+  const _hf3=document.getElementById('hdFarm');if(_hf3)_hf3.textContent='🏡 '+FARM+' · v1210e';
   document.querySelectorAll('.pg').forEach(p=>p.classList.remove('on'));
   document.getElementById('pg-home').classList.add('on');
   document.querySelectorAll('.nav button').forEach(b=>b.classList.remove('on'));
@@ -3707,7 +3712,7 @@ async function selectPeriod(id){
 async function initApp(){
   const s=todayJ();
   // hdDate از setHdDate مدیریت میشه
-  const _hf=document.getElementById('hdFarm');if(_hf)_hf.textContent='🏡 '+FARM+' · v1210d';
+  const _hf=document.getElementById('hdFarm');if(_hf)_hf.textContent='🏡 '+FARM+' · v1210e';
   // اول از localStorage نشون بده (بدون انتظار)
   renderHome();
   loadCardNames();
@@ -3762,7 +3767,7 @@ async function renderMedProgram(){
   el.innerHTML=list.length?list.map((m,i)=>{
     const tk=(m.tanks||[]).length===3?'هر ۳ تانک':(m.tanks||[]).map(t=>MP_TK[t]).join('، ')||'—';
     const tm=(m.from!=null||m.to!=null)?' ('+(m.from!=null?_mpFa(m.from):'صبح')+' تا '+(m.to!=null?_mpFa(m.to):'شب')+')':'';
-    return `<div class="eitem"><div class="eitem-info"><div class="eitem-date"><b>${mpLabel(m)}</b></div><div class="eitem-detail">${m.important?'⚠️ ':''}${_esc(m.text||'')}${tm}<br><span style="color:#00695c;font-size:11px">تانک: ${tk}</span></div></div><div class="eitem-act"><button class="btn btn-red btn-sm" onclick="mpDelete(${i})">🗑️</button></div></div>`;
+    return `<div class="eitem"><div class="eitem-info"><div class="eitem-date"><b>${mpLabel(m)}</b></div><div class="eitem-detail">${m.important?'⚠️ ':''}${_esc(m.text||'')}${tm}<br><span style="color:#00695c;font-size:11px">تانک: ${tk}</span></div></div><div class="eitem-act"><button class="btn btn-blue btn-sm" onclick="mpEdit(${i})">✏️</button> <button class="btn btn-red btn-sm" onclick="mpDelete(${i})">🗑️</button></div></div>`;
   }).join(''):'<div style="color:#999;font-size:12px;padding:6px 0">هنوز برنامه‌ای اضافه نشده</div>';
   // گزینه‌های دوره‌های قبلی
   const sel=document.getElementById('mp-prev');
@@ -3773,23 +3778,57 @@ async function renderMedProgram(){
     if(keep)sel.value=keep;
   }
 }
+async function mpEdit(i){
+  const aId=lsG('active')||await cloudGet('active')||'';
+  const list=await mpLoad(aId);const m=list[i];if(!m)return;
+  document.getElementById('mp-edit').value=String(i);
+  const isAge=!m.type||m.type==='age';
+  document.getElementById('mp-from').value=isAge?(m.day||''):'';
+  document.getElementById('mp-to').value=isAge&&m.toDay?m.toDay:'';
+  document.getElementById('mp-from').disabled=!isAge;document.getElementById('mp-to').disabled=!isAge;
+  document.getElementById('mp-text').value=m.text||'';
+  document.querySelectorAll('.mp-tank').forEach(c=>c.checked=(m.tanks||[]).includes(+c.value));
+  document.getElementById('mp-imp').checked=!!m.important;
+  const n=document.getElementById('mp-editnote');n.style.display='';n.textContent='✏️ در حال ویرایش: '+mpLabel(m)+(isAge?'':' (روز/تکرار این نوع را در اپ آب عوض کنید؛ اینجا متن و تانک‌ها قابل ویرایش است)');
+  document.getElementById('mp-savebtn').textContent='💾 ذخیرهٔ تغییرات';
+  document.getElementById('mp-cancelbtn').style.display='';
+  document.getElementById('medprog-box').scrollIntoView({behavior:'smooth',block:'start'});
+}
+function mpCancelEdit(){
+  document.getElementById('mp-edit').value='';
+  ['mp-from','mp-to','mp-text'].forEach(id=>{const e=document.getElementById(id);e.value='';e.disabled=false;});
+  document.querySelectorAll('.mp-tank').forEach(c=>c.checked=true);
+  document.getElementById('mp-imp').checked=false;
+  document.getElementById('mp-editnote').style.display='none';
+  document.getElementById('mp-savebtn').textContent='➕ افزودن به برنامه';
+  document.getElementById('mp-cancelbtn').style.display='none';
+}
 async function mpAdd(){
   const aId=lsG('active')||await cloudGet('active')||'';if(!aId){toast('⚠️ اول یک دوره انتخاب کنید');return;}
-  const day=numVal(document.getElementById('mp-from').value)||0;
+  const editIdx=document.getElementById('mp-edit').value;
+  const editing=editIdx!=='';
+  const list=await mpLoad(aId);
+  const cur=editing?list[+editIdx]:null;
+  if(editing&&!cur){toast('⚠️ این مورد دیگر وجود ندارد');mpCancelEdit();return;}
+  const isAge=!cur||!cur.type||cur.type==='age';
+  const day=isAge?(numVal(document.getElementById('mp-from').value)||0):(cur.day||0);
   const toRaw=document.getElementById('mp-to').value;
-  const toDay=toRaw===''?null:numVal(toRaw);
+  const toDay=isAge?(toRaw===''?null:numVal(toRaw)):(cur.toDay||null);
   const text=document.getElementById('mp-text').value.trim();
   const tanks=[...document.querySelectorAll('.mp-tank:checked')].map(c=>+c.value);
-  if(!day){toast('⚠️ شمارهٔ روز را بنویسید');return;}
-  if(toDay&&toDay<day){toast('⚠️ «تا روز» باید بزرگ‌تر یا مساوی «از روز» باشد');return;}
+  if(isAge&&!day){toast('⚠️ شمارهٔ روز را بنویسید');return;}
+  if(isAge&&toDay&&toDay<day){toast('⚠️ «تا روز» باید بزرگ‌تر یا مساوی «از روز» باشد');return;}
   if(!text){toast('⚠️ نام دارو را بنویسید');return;}
   if(!tanks.length){toast('⚠️ حداقل یک تانک را انتخاب کنید');return;}
-  const list=await mpLoad(aId);
-  list.push({type:'age',day,toDay:toDay||null,text,tanks,from:null,to:null,important:document.getElementById('mp-imp').checked,continuous:false});
+  const imp=document.getElementById('mp-imp').checked;
+  if(editing){
+    list[+editIdx]=isAge?{...cur,type:'age',day,toDay:toDay||null,text,tanks,important:imp}:{...cur,text,tanks,important:imp};
+  }else{
+    list.push({type:'age',day,toDay:toDay||null,text,tanks,from:null,to:null,important:imp,continuous:false});
+  }
   if(await mpSave(aId,list)===false)return;
-  ['mp-from','mp-to','mp-text'].forEach(id=>document.getElementById(id).value='');
-  document.getElementById('mp-imp').checked=false;
-  toast('✅ به برنامه اضافه شد؛ در اپ آب دیده می‌شود');
+  mpCancelEdit();
+  toast(editing?'✅ تغییرات ذخیره شد؛ در اپ آب هم عوض می‌شود':'✅ به برنامه اضافه شد؛ در اپ آب دیده می‌شود');
   await renderMedProgram();
 }
 async function mpDelete(i){
@@ -4723,6 +4762,19 @@ function startWeightNotifWatcher(age,periodName){
 // صرفاً «همین تاریخ رو قبلاً دیدم» کافی نیست؛ باید ببینیم محتوا هم همونه یا نه
 let _autoBackupTimer=null;
 let _autoBackupRunning=false;
+/* جمع آبِ این هفته / هفتهٔ قبل / از اول دوره (بر اساس ستون «آب» ثبت‌های روزانه) */
+function waterStatsHtml(entries,todayAge){
+  const ents=(entries||[]).filter(e=>e&&e.age>0);
+  const sum=(a,b)=>ents.filter(e=>e.age>=a&&e.age<=b).reduce((t,e)=>t+(e.totalW||0),0);
+  const total=ents.reduce((t,e)=>t+(e.totalW||0),0);
+  if(!total)return '';
+  const age=(typeof todayAge==='number'&&todayAge>0)?todayAge:Math.max(...ents.map(e=>e.age));
+  const ws=Math.floor((age-1)/7)*7+1;           // شروعِ هفتهٔ جاری (۷روزه‌ها از روز ۱)
+  const cur=sum(ws,age),prev=ws>1?sum(ws-7,ws-1):0;
+  const f=n=>Math.round(n).toLocaleString('en-US');
+  const cell=(t,v,c)=>`<div style="flex:1 1 30%;min-width:96px;background:#e3f2fd;border-radius:10px;padding:7px 8px;text-align:center"><div style="font-size:10.5px;color:#555">${t}</div><div style="font-size:15px;font-weight:900;color:${c}">${v}<span style="font-size:10px;font-weight:600"> L</span></div></div>`;
+  return `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px">${cell('💧 هفتهٔ '+(Math.floor((age-1)/7)+1)+' (تا امروز)',f(cur),'#0277bd')}${prev?cell('هفتهٔ قبل',f(prev),'#455a64'):''}${cell('از اول دوره تا الان',f(total),'#1b5e20')}</div>`;
+}
 async function checkAndAutoBackup(aId,entriesData){
   try{
     // فقط برای دوره‌ای که واقعاً «دوره‌ی جاری/فعال کار» هست بکاپ خودکار بفرست،
@@ -4840,6 +4892,7 @@ async function renderHome(){
         <thead><tr><th>تاریخ</th><th>روز</th><th>سن</th><th>تلفات</th><th>دان(تن)</th><th>آب(L)</th><th>دما</th></tr></thead>
         <tbody>${rows||'<tr><td colspan="7" style="padding:20px">هنوز ثبتی وجود ندارد</td></tr>'}</tbody>
       </table></div>
+      ${waterStatsHtml(entriesData,todayAge)}
       <div class="btn-row">
         <button class="btn btn-out btn-sm" onclick="uploadToCloud()">☁️ آپلود</button>
         <button class="btn btn-out btn-sm" onclick="downloadFromCloud()">🔄 دریافت</button>
