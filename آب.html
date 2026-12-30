@@ -1338,7 +1338,7 @@ function computeWaterDeltasFromLog(log){
       const perHall=roundLiters((+l.totalAmount||0)/t.halls.length);
       t.halls.forEach(h=>deltas.push({date:l.farmDate,dayName:l.farmDayName||'',hall:h,amount:perHall}));
     });
-    const timed=tankItems.filter(l=>!isUntimedItem(l)&&l.ts!=null).sort((a,b)=>a.ts-b.ts);
+    const timed=tankItems.filter(l=>!isUntimedItem(l)&&l.ts!=null&&Number.isFinite(+l.ts)).map(l=>({...l,ts:+l.ts})).sort((a,b)=>a.ts-b.ts);
     for(let i=0;i<timed.length-1;i++){
       const cur=timed[i],next=timed[i+1];
       const hours=(next.ts-cur.ts)/3600000;
@@ -1354,6 +1354,7 @@ function computeWaterDeltasFromLog(log){
 }
 function applyDeltaList(entries,deltas){
   deltas.forEach(d=>{
+    if(!d||!/^\d{4}\/\d{2}\/\d{2}$/.test(String(d.date)))return; // تاریخِ نامعتبر هیچ‌وقت ردیف نسازد
     let idx=entries.findIndex(e=>e.date===d.date);
     if(idx<0){ entries.push({date:d.date,dayName:d.dayName||'',w:[0,0,0,0,0,0],totalW:0}); idx=entries.length-1; }
     const e=entries[idx];
@@ -1366,6 +1367,8 @@ function applyDeltaList(entries,deltas){
 // فقط ستونِ آب (w/totalW) رو از رو لاگ از نو می‌سازه؛ بقیه‌ی فیلدهایِ هر روز (تلفات، دان، ...) دست‌نخورده می‌مونه.
 // فقط روزهایی که لاگ پوششون می‌ده (از قدیمی‌ترین روزِ لاگ به بعد) صفر و دوباره حساب می‌شن.
 function recomputeEntriesWater(entries,log,extraLog){
+  // ثبتِ خرابِ «NaN/01/NaN» اگه فقط ستونِ آب داشت پاک می‌شه (خودترمیم)
+  for(let i=entries.length-1;i>=0;i--){const e=entries[i];if(e&&/NaN/.test(String(e.date))&&Object.keys(e).every(k=>['date','dayName','w','totalW'].includes(k)))entries.splice(i,1);}
   const dates=log.concat(extraLog||[]).map(l=>l.farmDate).filter(Boolean).sort();
   const minDate=dates.length?dates[0]:null;
   entries.forEach(e=>{

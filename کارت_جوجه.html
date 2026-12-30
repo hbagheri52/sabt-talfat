@@ -3926,9 +3926,10 @@ async function renderVacWaterStats(aId){
   const el=document.getElementById('vac-water-stats');if(!el)return;
   try{
     const periods=await cloudGet('periods')||[];const p=periods.find(x=>x.id===aId);
-    const entries=await freshEntries(`e_${aId}`);
-    const todayAge=p&&p.date?jDiff(parseJ(p.date),todayJ())+1:null;
-    const h=waterStatsHtml(Array.isArray(entries)?entries:[],todayAge);
+    const entries=(await freshEntries(`e_${aId}`)||[]).filter(e=>e&&parseJ(e.date));
+    fixEntryAges(entries,p&&p.date); // مثلِ صفحه‌ی خانه — بدونِ این سنِ ثبت‌ها نامعلوم است و جمعِ هفته اشتباه درمی‌آید
+    const todayAge=(p&&p.date&&parseJ(p.date))?jDiff(parseJ(p.date),todayJ())+1:null;
+    const h=waterStatsHtml(entries,todayAge);
     el.innerHTML=h?`<div class="box"><div class="btitle">💧 مصرف آب</div>${h.replace('margin-top:10px','margin-top:0')}</div>`:'';
   }catch(e){el.innerHTML='';}
 }
@@ -4932,7 +4933,14 @@ async function renderHome(){
   }
   const p=periods.find(x=>x.id===aId);
   const [entries,loads]=await Promise.all([freshEntries(`e_${aId}`),cloudGet(`l_${aId}`)]);
-  const entriesData=Array.isArray(entries)?entries:[];
+  let entriesData=Array.isArray(entries)?entries:[];
+  // ثبتِ آبِ خراب (تاریخِ «NaN/01/NaN») که از لاگِ آب ساخته شده؛ اگه فقط ستونِ آب داشت از سرور پاکش می‌کنیم، وگرنه فقط نشونش نمی‌دیم
+  {const bad=entriesData.filter(e=>!e||!parseJ(e.date));
+   if(bad.length){
+     const junk=bad.every(e=>!e||Object.keys(e).every(k=>['date','dayName','w','totalW'].includes(k)));
+     entriesData=entriesData.filter(e=>e&&parseJ(e.date));
+     if(junk){try{cloudSet(`e_${aId}`,entriesData);}catch(err){}}
+   }}
   fixEntryAges(entriesData,p&&p.date); // همه‌ی صفحاتِ دیگه این‌کارو می‌کنن، ولی اینجا (داشبوردِ خونه) از قلم افتاده بود — همون علتِ undefined بودنِ سن تو جدولِ «۵ روز آخر»
   const loadsData=Array.isArray(loads)?loads:[];
   checkAndAutoBackup(aId,entriesData);
