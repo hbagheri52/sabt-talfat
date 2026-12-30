@@ -262,7 +262,7 @@ textarea.med-font{border-radius:12px;font-size:13px;}
     <button onclick="goPage('pg-report',this)">📊 گزارش</button>
     <button onclick="goPage('pg-analysis',this)">📈 تحلیل هفتگی</button>
     <button onclick="goPage('pg-ration',this)">🌾 فرمول جیره</button>
-    <button onclick="goPage('pg-vaccine',this)">💉 واکسن</button>
+    <button onclick="goPage('pg-vaccine',this)">💊 دارو و واکسن</button>
     <button onclick="goPage('pg-warehouse',this)">🏭 انبار</button>
     <button onclick="goPage('pg-expenses',this)">💰 هزینه‌ها</button>
     <button onclick="goPage('pg-periods',this)">🗂️ دوره‌ها</button>
@@ -1211,6 +1211,11 @@ textarea.med-font{border-radius:12px;font-size:13px;}
 <div class="pg" id="pg-vaccine">
   <div id="vac-nop" style="display:none"><div class="empty"><div class="ei">💉</div><p>ابتدا یک دوره ایجاد کنید</p></div></div>
   <div id="vac-form">
+    <div class="box no-print" style="display:flex;gap:6px;padding:8px 10px">
+      <button type="button" id="vsub-btn-vac" class="btn btn-sm" style="flex:1;font-weight:800" onclick="switchVacSub('vac')">💉 واکسن</button>
+      <button type="button" id="vsub-btn-med" class="btn btn-sm" style="flex:1;font-weight:800" onclick="switchVacSub('med')">💊 دارو و ویتامین</button>
+    </div>
+    <div id="vsub-vac">
     <div class="box">
       <div class="btitle">💉 ثبت واکسن جدید</div>
       <div class="g2" style="margin-bottom:10px">
@@ -1227,10 +1232,13 @@ textarea.med-font{border-radius:12px;font-size:13px;}
         </div>
         <div class="fg"><label>توضیحات</label><input type="text" id="vac-note" placeholder="توضیحات اضافه..."></div>
       </div>
-      <div class="fg" style="margin-bottom:10px"><label>ساعت واکسن (پیش‌فرض ۸ صبح)</label><input type="number" id="vac-hour" min="0" max="23" placeholder="۸"><div style="font-size:11px;color:#2e7d32;margin-top:4px">💧 از ۱۲ ساعت قبل از این ساعت، خودکار «آب ساده — فردا واکسن داریم» در اپ آب و کارت جوجه نشان داده می‌شود.</div></div>
+      <div class="g2" style="margin-bottom:10px"><div class="fg"><label>ساعت واکسن (پیش‌فرض ۸ صبح)</label><input type="number" id="vac-hour" min="0" max="23" placeholder="۸"></div><div class="fg"><label>دقیقه</label><input type="number" id="vac-min" min="0" max="59" placeholder="۰"></div></div>
+      <div style="font-size:11px;color:#2e7d32;margin:-4px 0 10px">💧 از ۱۲ ساعت قبل از این ساعت، خودکار «آب ساده — فردا واکسن داریم» در اپ آب و کارت جوجه نشان داده می‌شود (ساعت و دقیقه‌ی شروع هر مرحله در لیست پایین نوشته شده). 🥤 هشدار بعد از واکسن از ۲ ساعت بعدِ واکسن شروع می‌شود.</div>
       <div class="fg" style="margin-bottom:10px;padding:10px;border:1px dashed #2e7d32;border-radius:10px"><label>✏️ متنِ هشدار بعد از واکسن (در اپ آب به کارگر نشان داده می‌شود)</label>
         <input type="text" id="vac-posttext" placeholder="🥤 بعد از واکسن: یک تانک الکترولیت یا دیپروسین یا ویتامین بدهید">
-        <button type="button" class="btn btn-out btn-sm" style="margin-top:6px" onclick="savePostVacText()">💾 ذخیره‌ی متن</button></div>
+        <div style="display:flex;align-items:center;gap:8px;margin-top:8px;font-size:12px"><label style="white-space:nowrap">⏱ مدت نمایش هشدار (ساعت):</label><input type="number" id="vac-posthours" min="0.25" max="24" step="0.25" placeholder="۳" style="width:80px"></div>
+        <div style="font-size:10.5px;color:#777;margin-top:3px">بعد از این مدت، هشدار بعد از واکسن خودش می‌رود و برنامه‌ی بعدی نشان داده می‌شود.</div>
+        <button type="button" class="btn btn-out btn-sm" style="margin-top:6px" onclick="savePostVacText()">💾 ذخیره‌ی متن و مدت</button></div>
       <input type="hidden" id="vac-editId">
       <div class="btn-row">
         <button class="btn btn-blue" style="flex:1" onclick="saveVaccine()">💾 ذخیره</button>
@@ -1241,6 +1249,9 @@ textarea.med-font{border-radius:12px;font-size:13px;}
       <div class="btitle">📋 برنامه واکسیناسیون</div>
       <div id="vacList"></div>
     </div>
+    </div>
+    <div id="vsub-med" style="display:none">
+    <div id="vac-water-stats"></div>
     <div class="box" id="medprog-box" style="border-top:3px solid #2e7d32">
       <div class="btitle">💊 برنامهٔ دارو و ویتامین آب</div>
       <p style="font-size:12px;color:var(--muted);margin-bottom:8px">همان برنامه‌ای است که کارگر در اپ آب زیر هر تانک می‌بیند. اینجا ثبت کنی، همان‌جا نمایش داده می‌شود.</p>
@@ -1270,6 +1281,7 @@ textarea.med-font{border-radius:12px;font-size:13px;}
           <button class="btn btn-out" style="flex:1" onclick="mpCopy('replace')">♻️ جایگزین کن</button>
         </div>
       </div>
+    </div>
     </div>
   </div>
 </div>
@@ -3760,14 +3772,44 @@ async function mpSave(aId,list){
   if(ok===false)toast('⚠️ ذخیره روی سرور ناموفق بود — دوباره امتحان کنید',5000);
   return ok;
 }
+// آیا این برنامه‌ی دارو «همین الان» فعاله؟ (همان منطقِ اپ آب)
+function mpActiveNow(m,age){
+  if(m.enabled===false||!age)return false;
+  const now=new Date(),hour=now.getHours(),wd=now.getDay();
+  let dayOk;
+  if(m.type==='weekday')dayOk=(m.weekdays||[]).includes(wd);
+  else if(m.type==='interval')dayOk=age>=m.startDay&&(age-m.startDay)%m.everyN===0;
+  else dayOk=age>=m.day&&age<=(m.toDay||m.day);
+  if(!dayOk)return false;
+  if(m.from==null&&m.to==null)return true;
+  const f=m.from!=null?m.from:0,t=m.to!=null?m.to:24;
+  if(m.continuous&&(!m.type||m.type==='age')&&m.toDay&&m.toDay>m.day){
+    if(age===m.day)return hour>=f;
+    if(age===m.toDay)return hour<t;
+    return true;
+  }
+  return hour>=f&&hour<t;
+}
+async function mpToggle(i){
+  const aId=lsG('active')||await cloudGet('active')||'';
+  const list=await mpLoad(aId);const m=list[i];if(!m)return;
+  m.enabled=(m.enabled===false);
+  if(await mpSave(aId,list)===false)return;
+  toast(m.enabled===false?'⏸ غیرفعال شد — حذف نشد':'▶ فعال شد');
+  await renderMedProgram();
+}
 async function renderMedProgram(){
   const aId=lsG('active')||await cloudGet('active')||'';
   const el=document.getElementById('mp-list');if(!el||!aId)return;
   const list=await mpLoad(aId);
+  let _mpAge=null;try{const _ps=await cloudGet('periods')||[];const _p=_ps.find(x=>x.id===aId);if(_p&&_p.date)_mpAge=jDiff(parseJ(_p.date),todayJ())+1;}catch(e){}
   el.innerHTML=list.length?list.map((m,i)=>{
+    const _off=m.enabled===false,_act=mpActiveNow(m,_mpAge);
     const tk=(m.tanks||[]).length===3?'هر ۳ تانک':(m.tanks||[]).map(t=>MP_TK[t]).join('، ')||'—';
     const tm=(m.from!=null||m.to!=null)?' ('+(m.from!=null?_mpFa(m.from):'صبح')+' تا '+(m.to!=null?_mpFa(m.to):'شب')+')':'';
-    return `<div class="eitem"><div class="eitem-info"><div class="eitem-date"><b>${mpLabel(m)}</b></div><div class="eitem-detail">${m.important?'⚠️ ':''}${_esc(m.text||'')}${tm}<br><span style="color:#00695c;font-size:11px">تانک: ${tk}</span></div></div><div class="eitem-act"><button class="btn btn-blue btn-sm" onclick="mpEdit(${i})">✏️</button> <button class="btn btn-red btn-sm" onclick="mpDelete(${i})">🗑️</button></div></div>`;
+    const _st=_off?'opacity:.5;background:#f5f5f5;':(_act?'background:#e8f5e9;border-right:5px solid #2e7d32;':'');
+    const _badge=_off?' <span style="color:#9e9e9e;font-size:11px">⏸ غیرفعال</span>':(_act?' <span style="color:#2e7d32;font-size:11px;font-weight:900">🟢 فعال الان</span>':'');
+    return `<div class="eitem" style="${_st}"><div class="eitem-info"><div class="eitem-date"><b>${mpLabel(m)}</b>${_badge}</div><div class="eitem-detail">${m.important?'⚠️ ':''}${_esc(m.text||'')}${tm}<br><span style="color:#00695c;font-size:11px">تانک: ${tk}</span></div></div><div class="eitem-act"><button class="btn btn-sm" style="${_off?'background:#e8f5e9;color:#2e7d32;border:1px solid #2e7d32':'background:#fff3e0;color:#e65100;border:1px solid #e65100'}" onclick="mpToggle(${i})">${_off?'▶ فعال کن':'⏸ غیرفعال'}</button> <button class="btn btn-blue btn-sm" onclick="mpEdit(${i})">✏️</button> <button class="btn btn-red btn-sm" onclick="mpDelete(${i})">🗑️</button></div></div>`;
   }).join(''):'<div style="color:#999;font-size:12px;padding:6px 0">هنوز برنامه‌ای اضافه نشده</div>';
   // گزینه‌های دوره‌های قبلی
   const sel=document.getElementById('mp-prev');
@@ -3861,19 +3903,42 @@ async function mpCopy(mode){
   toast(`✅ ${added} برنامه آورده شد`+(vsrc.length?` و ${vsrc.length} روز واکسن`:''));
   await renderMedProgram();
 }
-async function loadPostVacText(){try{const aId=lsG('active');if(!aId)return;const c=await cloudGet(`waterCfg_${aId}`);const el=document.getElementById('vac-posttext');if(el)el.value=(c&&c.postVacText)||'';}catch(e){}}
+async function loadPostVacText(){try{const aId=lsG('active');if(!aId)return;const c=await cloudGet(`waterCfg_${aId}`);const el=document.getElementById('vac-posttext');if(el)el.value=(c&&c.postVacText)||'';const h=document.getElementById('vac-posthours');if(h)h.value=vacPostHoursOf(c);}catch(e){}}
 async function savePostVacText(){
   const aId=lsG('active')||await cloudGet('active')||'';if(!aId){toast('⚠️ اول یک دوره انتخاب کنید');return;}
   const t=(document.getElementById('vac-posttext').value||'').trim();
   const cfg=(await refreshCloudKey(`waterCfg_${aId}`))||{};
   cfg.postVacText=t||'🥤 بعد از واکسن: یک تانک الکترولیت یا دیپروسین یا ویتامین بدهید';
+  cfg.postVacHours=Math.max(0.25,Math.min(24,numVal(document.getElementById('vac-posthours').value)||3));cfg.pvMig=1;
   const ok=await cloudSet(`waterCfg_${aId}`,cfg);
-  toast(ok===false?'⚠️ ذخیره روی سرور ناموفق بود':'✅ متن ذخیره شد؛ در اپ آب بعد از بازشدن دوباره دیده می‌شود');
+  toast(ok===false?'⚠️ ذخیره روی سرور ناموفق بود':'✅ متن و مدت ذخیره شد؛ در اپ آب بعد از بازشدن دوباره دیده می‌شود');try{await loadVacList();}catch(e){}
+}
+function switchVacSub(w){
+  try{localStorage.setItem('kj-vac-sub',w);}catch(e){}
+  const isVac=w!=='med';
+  document.getElementById('vsub-vac').style.display=isVac?'':'none';
+  document.getElementById('vsub-med').style.display=isVac?'none':'';
+  const on='background:#1a5276;color:#fff',off='background:#fff;color:#1a5276;border:1.5px solid #1a5276';
+  document.getElementById('vsub-btn-vac').style.cssText='flex:1;font-weight:800;'+(isVac?on:off);
+  document.getElementById('vsub-btn-med').style.cssText='flex:1;font-weight:800;'+(!isVac?on:off);
+}
+async function renderVacWaterStats(aId){
+  const el=document.getElementById('vac-water-stats');if(!el)return;
+  try{
+    const periods=await cloudGet('periods')||[];const p=periods.find(x=>x.id===aId);
+    const entries=await freshEntries(`e_${aId}`);
+    const todayAge=p&&p.date?jDiff(parseJ(p.date),todayJ())+1:null;
+    const h=waterStatsHtml(Array.isArray(entries)?entries:[],todayAge);
+    el.innerHTML=h?`<div class="box"><div class="btitle">💧 مصرف آب</div>${h.replace('margin-top:10px','margin-top:0')}</div>`:'';
+  }catch(e){el.innerHTML='';}
 }
 async function initVaccine(){
   const aId=lsG('active')||await cloudGet('active')||'';
   if(!aId){document.getElementById('vac-nop').style.display='block';document.getElementById('vac-form').style.display='none';return;}
   document.getElementById('vac-nop').style.display='none';document.getElementById('vac-form').style.display='block';
+  let _sub='vac';try{_sub=localStorage.getItem('kj-vac-sub')||'vac';}catch(e){}
+  switchVacSub(_sub);
+  renderVacWaterStats(aId);
   await loadVacList();
   try{await renderMedProgram();}catch(e){}
   try{await loadPostVacText();}catch(e){}
@@ -4407,6 +4472,7 @@ function clearVacF(){
   ['vac-name','vac-note','vac-editId'].forEach(id=>document.getElementById(id).value='');
   document.getElementById('vac-day').value='';
   document.getElementById('vac-hour').value='';
+  document.getElementById('vac-min').value='';
   document.getElementById('vac-route').value='خوراکی';
 }
 
@@ -4422,10 +4488,12 @@ async function saveVaccine(){
     name,day,
     route:document.getElementById('vac-route').value,
     note:document.getElementById('vac-note').value.trim(),
-    hour:(()=>{const h=document.getElementById('vac-hour').value;return h===''?8:Math.max(0,Math.min(23,numVal(h)||0));})()
+    hour:(()=>{const h=document.getElementById('vac-hour').value;return h===''?8:Math.max(0,Math.min(23,numVal(h)||0));})(),
+    minute:Math.max(0,Math.min(59,numVal(document.getElementById('vac-min').value)||0)),
+    enabled:true
   };
   let list=await cloudGet(`vac_${aId}`)||[];
-  if(editId){const idx=list.findIndex(x=>x.id===editId);if(idx>=0)list[idx]=rec;else list.push(rec);}
+  if(editId){const idx=list.findIndex(x=>x.id===editId);if(idx>=0){rec.enabled=list[idx].enabled!==false;list[idx]=rec;}else list.push(rec);}
   else list.push(rec);
   list.sort((a,b)=>a.day-b.day);
   await cloudSet(`vac_${aId}`,list);
@@ -4439,6 +4507,9 @@ async function loadVacList(){
   const periods=await cloudGet('periods')||[];
   const p=periods.find(x=>x.id===aId);
   const todayAge=p&&p.date?jDiff(parseJ(p.date),todayJ())+1:null;
+  let postH=3;try{postH=vacPostHoursOf(await cloudGet(`waterCfg_${aId}`));}catch(e){}
+  const nowD=new Date();
+  const nowAbs=todayAge!==null?(todayAge-1)*24+nowD.getHours()+nowD.getMinutes()/60:null;
 
   if(!list.length){el.innerHTML='<div class="empty" style="padding:20px"><p>هنوز واکسنی ثبت نشده</p></div>';return;}
 
@@ -4446,21 +4517,40 @@ async function loadVacList(){
   el.innerHTML=`<div class="tbl-wrap"><table class="ptbl" style="min-width:400px">
     <thead><tr><th>روز</th><th>نام واکسن</th><th>روش</th><th>توضیحات</th><th>وضعیت</th><th>عمل</th></tr></thead>
     <tbody>${list.map(v=>{
-      const done=todayAge!==null&&todayAge>v.day;
+      const off=v.enabled===false;
+      const w=vacWinOf(v,postH);
+      const done=todayAge!==null&&todayAge>v.day&&!(nowAbs!==null&&nowAbs<w.postEnd);
       const today=todayAge===v.day;
       const tomorrow=todayAge===v.day-1;
+      // فازِ فعالِ همین لحظه: آب ساده (۱۲ ساعت قبل) ← واکسن ← هشدار بعد از واکسن
+      let phase='';
+      if(!off&&nowAbs!==null){
+        if(nowAbs>=w.start&&nowAbs<w.end)phase='plain';
+        else if(nowAbs>=w.end&&nowAbs<w.postStart)phase='vac';
+        else if(nowAbs>=w.postStart&&nowAbs<w.postEnd)phase='post';
+      }
+      const PH={plain:{bg:'#e1f5fe',bd:'#0277bd',tx:'💧 فعال: آب ساده',c:'#0277bd'},vac:{bg:'#f3e5f5',bd:'#6a1b9a',tx:'💉 فعال: آب واکسن',c:'#6a1b9a'},post:{bg:'#e8f5e9',bd:'#2e7d32',tx:'🥤 فعال: هشدار بعد از واکسن',c:'#2e7d32'}};
       let status='';
-      if(done) status='<span style="color:#2e7d32;font-weight:800">✅ انجام شد</span>';
+      if(off) status='<span style="color:#9e9e9e;font-weight:800">⏸ غیرفعال</span>';
+      else if(phase) status=`<span style="color:${PH[phase].c};font-weight:900">${PH[phase].tx}</span>`;
+      else if(done) status='<span style="color:#2e7d32;font-weight:800">✅ انجام شد</span>';
       else if(today) status='<span style="color:#e65100;font-weight:900;animation:blink .8s infinite">⚠️ امروز!</span>';
       else if(tomorrow) status='<span style="color:#f9a825;font-weight:800">🔔 فردا</span>';
       else status='<span style="color:var(--muted)">⏳ در پیش</span>';
-      return`<tr style="${today?'background:#fff3e0':tomorrow?'background:#fffde7':''}">
-        <td style="font-weight:900;color:var(--g);font-size:13px">روز ${v.day}<div style="font-size:10px;color:#555">ساعت ${v.hour!=null?v.hour:8}</div></td>
+      const sd=Math.floor(w.start/24)+1;
+      let rowStyle='';
+      if(off) rowStyle='opacity:.5;background:#f5f5f5';
+      else if(phase) rowStyle=`background:${PH[phase].bg};box-shadow:inset -5px 0 0 ${PH[phase].bd}`;
+      else if(today) rowStyle='background:#fff3e0';
+      else if(tomorrow) rowStyle='background:#fffde7';
+      return`<tr style="${rowStyle}">
+        <td style="font-weight:900;color:var(--g);font-size:13px">روز ${v.day}<div style="font-size:10px;color:#555">ساعت ${hmStr(w.end)}</div></td>
         <td style="font-weight:800;text-align:right">${v.name}</td>
         <td>${routeIcon[v.route]||''} ${v.route}</td>
-        <td style="font-size:11px;color:var(--muted)">${v.note||'—'}<div style="color:#0277bd;font-weight:700">${(function(){const w=vacWinOf(v),sd=Math.floor(w.start/24)+1,sh=Math.floor(((w.start%24)+24)%24);return (sd>=1?'💧 آب ساده از روز '+sd+' ساعت '+sh:'')+'<br>🥤 ساعت '+Math.floor(((w.postStart%24)+24)%24)+': هشدار بعد از واکسن';})()}</div></td>
+        <td style="font-size:11px;color:var(--muted)">${v.note||'—'}<div style="color:#0277bd;font-weight:700">${sd>=1?'💧 آب ساده از روز '+sd+' ساعت '+hmStr(w.start):''}<br>🥤 ${hmStr(w.postStart)} تا ${hmStr(w.postEnd)}: هشدار بعد از واکسن</div></td>
         <td>${status}</td>
-        <td style="display:flex;gap:4px">
+        <td style="display:flex;gap:4px;flex-wrap:wrap">
+          <button class="btn btn-sm" style="${off?'background:#e8f5e9;color:#2e7d32;border:1px solid #2e7d32':'background:#fff3e0;color:#e65100;border:1px solid #e65100'}" onclick="toggleVaccine('${v.id}')">${off?'▶ فعال کن':'⏸ غیرفعال'}</button>
           <button class="btn btn-blue btn-sm" onclick="editVaccine('${v.id}')">✏️</button>
           <button class="btn btn-red btn-sm" onclick="delVaccine('${v.id}')">🗑️</button>
         </td>
@@ -4468,6 +4558,15 @@ async function loadVacList(){
     }).join('')}</tbody>
   </table></div>
   <style>@keyframes blink{0%,100%{opacity:1}50%{opacity:.4}}</style>`;
+}
+async function toggleVaccine(id){
+  const aId=lsG('active')||await cloudGet('active')||'';
+  const list=await cloudGet(`vac_${aId}`)||[];
+  const v=list.find(x=>x.id===id);if(!v)return;
+  v.enabled=(v.enabled===false);
+  await cloudSet(`vac_${aId}`,list);
+  toast(v.enabled===false?'⏸ غیرفعال شد — حذف نشد و هشدارش خاموش است':'▶ فعال شد');
+  await loadVacList();
 }
 
 async function editVaccine(id){
@@ -4478,6 +4577,7 @@ async function editVaccine(id){
   document.getElementById('vac-route').value=v.route||'خوراکی';
   document.getElementById('vac-note').value=v.note||'';
   document.getElementById('vac-hour').value=v.hour!=null?v.hour:'';
+  document.getElementById('vac-min').value=v.minute?v.minute:'';
   document.getElementById('vac-editId').value=id;
   window.scrollTo({top:0,behavior:'smooth'});toast('📝 آماده ویرایش');
 }
@@ -4553,12 +4653,16 @@ function loadHomeSafe(){try{if(typeof renderHome==='function')renderHome();else 
 /* یادآوری واکسن در صفحه خانه */
 /* ═══ ۱۲ ساعت قبل از واکسن: «آب ساده» (مشترک با اپ آب؛ داده‌ی واکسن: vac_<دوره>) ═══ */
 const VAC_PLAIN_H=12,VAC_DEF_HOUR=8;
-function vacWinOf(v,postH){const h=(v.hour!=null&&v.hour!=='')?+v.hour:VAC_DEF_HOUR;const end=(v.day-1)*24+h;return{start:end-VAC_PLAIN_H,end,hour:h,postStart:end+2,postEnd:end+2+(postH||6)};}
+function vacWinOf(v,postH){const h=(v.hour!=null&&v.hour!=='')?+v.hour:VAC_DEF_HOUR;const mn=+v.minute||0;const end=(v.day-1)*24+h+mn/60;return{start:end-VAC_PLAIN_H,end,hour:h,minute:mn,postStart:end+2,postEnd:end+2+(postH||3)};}
+// ساعتِ مطلق (اعشاری) → «HH:MM»
+function hmStr(absH){const t=Math.round((((absH%24)+24)%24)*60)%1440;return String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');}
+// مدتِ نمایشِ هشدارِ بعد از واکسن (پیش‌فرض ۳ ساعت)
+function vacPostHoursOf(c){return (c&&c.pvMig)?(+c.postVacHours||3):3;}
 async function vacAllWindows(aId){
-  const list=(await cloudGet(`vac_${aId}`)||[]).filter(v=>v&&v.day>0);
+  const list=(await cloudGet(`vac_${aId}`)||[]).filter(v=>v&&v.day>0&&v.enabled!==false);
   const legacy=await cloudGet(`waterVaccineDays_${aId}`);
   (Array.isArray(legacy)?legacy:[]).forEach(d=>{if(!list.some(v=>v.day===d))list.push({day:d,name:'واکسن',hour:VAC_DEF_HOUR});});
-  let postH=6,postT='🥤 بعد از واکسن: یک تانک الکترولیت یا دیپروسین یا ویتامین بدهید';try{const c=await cloudGet(`waterCfg_${aId}`);if(c&&c.postVacHours)postH=+c.postVacHours||6;if(c&&c.postVacText)postT=c.postVacText;}catch(e){}
+  let postH=3,postT='🥤 بعد از واکسن: یک تانک الکترولیت یا دیپروسین یا ویتامین بدهید';try{const c=await cloudGet(`waterCfg_${aId}`);postH=vacPostHoursOf(c);if(c&&c.postVacText)postT=c.postVacText;}catch(e){}
   return list.map(v=>({...v,...vacWinOf(v,postH),postText:postT}));
 }
 function checkPlainWaterAlert(todayAge,wins){
@@ -4566,17 +4670,17 @@ function checkPlainWaterAlert(todayAge,wins){
   const now=new Date(),nowAbs=(todayAge-1)*24+now.getHours()+now.getMinutes()/60;
   const box=(bg,ic,t1,t2)=>`<div style="background:${bg};color:#fff;border-radius:14px;padding:14px 16px;margin-bottom:10px;display:flex;align-items:center;gap:12px;box-shadow:0 4px 16px rgba(0,0,0,.25)"><div style="font-size:34px">${ic}</div><div style="flex:1"><div style="font-size:15px;font-weight:900;margin-bottom:3px">${t1}</div><div style="font-size:12px;opacity:.92">${t2}</div></div></div>`;
   const wv=wins.find(x=>nowAbs>=x.end&&nowAbs<x.postStart);
-  if(wv)return box('linear-gradient(135deg,#6a1b9a,#ab47bc)','💉','آب واکسن — تا ساعت '+Math.floor(wv.postStart%24)+' فقط آب واکسن',_esc(wv.name||'واکسن'));
+  if(wv)return box('linear-gradient(135deg,#6a1b9a,#ab47bc)','💉','آب واکسن — تا ساعت '+hmStr(wv.postStart)+' فقط آب واکسن',_esc(wv.name||'واکسن'));
   const wp=wins.find(x=>nowAbs>=x.postStart&&nowAbs<x.postEnd);
   if(wp)return box('linear-gradient(135deg,#2e7d32,#66bb6a)','🥤',_esc(wp.postText||'🥤 بعد از واکسن: یک تانک الکترولیت یا دیپروسین یا ویتامین بدهید').replace(/^🥤\s*/,''),'در اپ آب هم همین متن به کارگر نشان داده می‌شود');
   const w=wins.find(x=>nowAbs>=x.start&&nowAbs<x.end);if(!w)return '';
-  const when=w.day>todayAge?'فردا واکسن داریم':'امروز ساعت '+w.hour+' واکسن داریم';
+  const when=w.day>todayAge?'فردا واکسن داریم':'امروز ساعت '+hmStr(w.end)+' واکسن داریم';
   return `<div style="background:linear-gradient(135deg,#0277bd,#29b6f6);color:#fff;border-radius:14px;padding:14px 16px;margin-bottom:10px;display:flex;align-items:center;gap:12px;box-shadow:0 4px 16px rgba(2,119,189,.4)"><div style="font-size:34px">💧</div><div style="flex:1"><div style="font-size:15px;font-weight:900;margin-bottom:3px">${when} — فقط آب ساده</div><div style="font-size:12px;opacity:.92">${_esc(w.name||'واکسن')} · دارو و ویتامین قطع شود (در اپ آب خودکار به کارگر نشان داده می‌شود)</div></div></div>`;
 }
 async function checkVaccineAlert(todayAge,periodName){
   const aId=lsG('active')||await cloudGet('active')||'';
   if(!aId||!todayAge||todayAge==='—')return'';
-  const list=await cloudGet(`vac_${aId}`)||[];
+  const list=(await cloudGet(`vac_${aId}`)||[]).filter(v=>v&&v.enabled!==false);
   // واکسن‌هایی که فردا هستن
   const tomorrow=list.filter(v=>v.day===todayAge+1);
   // واکسن‌هایی که امروز هستن

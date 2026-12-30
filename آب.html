@@ -499,7 +499,7 @@ if('serviceWorker' in navigator){
         </div>
       </div>
       <div class="set-row"><label>🥤 بعد از واکسن (۲ ساعت بعد از ساعت واکسن): «یک تانک الکترولیت / دیپروسین / ویتامین» — چند ساعت نمایش داده شود؟</label>
-        <input type="number" id="cfgPostVacHours" min="1" max="24" step="1" style="width:70px" placeholder="۶">
+        <input type="number" id="cfgPostVacHours" min="0.25" max="24" step="0.25" style="width:70px" placeholder="۳">
       </div>
       <div class="set-row" style="display:block"><label>✏️ متنِ هشدار بعد از واکسن (هر چه بنویسی همین به کارگر نشان داده می‌شود)</label>
         <input type="text" id="cfgPostVacText" style="width:100%;margin-top:6px;padding:9px;border:1px solid #ccc;border-radius:8px;font-size:13px;box-sizing:border-box" placeholder="🥤 بعد از واکسن: یک تانک الکترولیت یا دیپروسین یا ویتامین بدهید">
@@ -509,6 +509,7 @@ if('serviceWorker' in navigator){
       <div class="med-add-row">
         <input type="number" id="vaccineDay" placeholder="روزِ واکسن (مثلاً ۱۲)" min="1">
         <input type="number" id="vaccineHourIn" placeholder="ساعت واکسن (پیش‌فرض ۸)" min="0" max="23">
+        <input type="number" id="vaccineMinIn" placeholder="دقیقه (۰ تا ۵۹)" min="0" max="59">
       </div>
       <div class="med-add-row">
         <input type="text" id="vaccineName" placeholder="نام واکسن (اختیاری — در کارت جوجه هم دیده می‌شود)">
@@ -652,6 +653,8 @@ function toast(msg,dur=3000){
   toast._t=setTimeout(()=>el.style.display='none',dur);
 }
 function toPersian(n){return String(n).replace(/\d/g,d=>'۰۱۲۳۴۵۶۷۸۹'[d]);}
+// ساعتِ مطلق (اعشاری) → «ساعت:دقیقه» فارسی
+function hmFa(absH){const t=Math.round((((absH%24)+24)%24)*60)%1440;return toPersian(String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0'));}
 function normalizeCode(s){
   if(!s)return'';
   return String(s).trim().toUpperCase()
@@ -943,14 +946,17 @@ function tryRestoreSession(){
 }
 
 /* ═══ تنظیمات (مقدار هر بار + فاصله‌ی مجاز) — سینک با سرور، پیش‌فرض ۵۰۰ لیتر / ۹۰ دقیقه ═══ */
-let CFG={amount:500,cooldownMin:90,vaccineRemindHour:16,vaccineRemindMinute:0,postVacHours:6,postVacText:'🥤 بعد از واکسن: یک تانک الکترولیت یا دیپروسین یا ویتامین بدهید',weighEvery:7,weighStart:7};
+let CFG={amount:500,cooldownMin:90,vaccineRemindHour:16,vaccineRemindMinute:0,postVacHours:3,pvMig:1,postVacText:'🥤 بعد از واکسن: یک تانک الکترولیت یا دیپروسین یا ویتامین بدهید',weighEvery:7,weighStart:7};
 async function loadSettings(){
   const key=`waterCfg_${PERIOD_ID}`;
   // مهم: از cfGetFresh استفاده می‌کنیم نه cfGet، چون cfGet اگه یه نسخه‌ی قدیمی توی حافظه‌ی همین گوشی باشه
   // همونو برمی‌گردونه و اصلاً سراغِ سرور نمی‌ره — یعنی رفرشِ دوره‌ای هیچ فایده‌ای نداشت
   const fresh=await cfGetFresh(key);
   const cfg=fresh==='CONFIRMED_EMPTY'?null:(fresh||await cfGet(key)); // اگه شبکه مشکل داشت، لااقل از کشِ محلی استفاده کن
-  if(cfg&&typeof cfg==='object'){CFG={amount:cfg.amount||500,cooldownMin:cfg.cooldownMin||90,vaccineRemindHour:cfg.vaccineRemindHour!=null?cfg.vaccineRemindHour:16,vaccineRemindMinute:cfg.vaccineRemindMinute!=null?cfg.vaccineRemindMinute:0,weighEvery:cfg.weighEvery||7,weighStart:cfg.weighStart||7};}
+  if(cfg&&typeof cfg==='object'){CFG={amount:cfg.amount||500,cooldownMin:cfg.cooldownMin||90,vaccineRemindHour:cfg.vaccineRemindHour!=null?cfg.vaccineRemindHour:16,vaccineRemindMinute:cfg.vaccineRemindMinute!=null?cfg.vaccineRemindMinute:0,weighEvery:cfg.weighEvery||7,weighStart:cfg.weighStart||7,
+    // قبلاً این دو فیلد اینجا دور ریخته می‌شد؛ برای همین متنِ بعد از واکسنی که در کارت جوجه می‌نوشتی هیچ‌وقت اینجا نمی‌رسید
+    postVacHours:cfg.pvMig?(+cfg.postVacHours||3):3,pvMig:1,
+    postVacText:(cfg.postVacText&&String(cfg.postVacText).trim())||CFG.postVacText};}
 }
 async function saveSettings(){
   const amount=Math.max(0,+document.getElementById('cfgAmount').value||500);
@@ -959,7 +965,7 @@ async function saveSettings(){
   const vaccineRemindMinute=Math.max(0,Math.min(59,+document.getElementById('cfgVaccineMinute').value||0));
   const weighEvery=Math.max(1,+document.getElementById('cfgWeighEvery').value||7);
   const weighStart=Math.max(1,+document.getElementById('cfgWeighStart').value||7);
-  CFG={...CFG,amount,cooldownMin,vaccineRemindHour,vaccineRemindMinute,postVacHours:Math.max(1,Math.min(24,+document.getElementById('cfgPostVacHours').value||6)),postVacText:(document.getElementById('cfgPostVacText').value||'').trim()||'🥤 بعد از واکسن: یک تانک الکترولیت یا دیپروسین یا ویتامین بدهید',weighEvery,weighStart};
+  CFG={...CFG,amount,cooldownMin,vaccineRemindHour,vaccineRemindMinute,postVacHours:Math.max(1,Math.min(24,+document.getElementById('cfgPostVacHours').value||3)),pvMig:1,postVacText:(document.getElementById('cfgPostVacText').value||'').trim()||'🥤 بعد از واکسن: یک تانک الکترولیت یا دیپروسین یا ویتامین بدهید',weighEvery,weighStart};
   const key=`waterCfg_${PERIOD_ID}`;
   const ok=await cfSet(key,CFG);
   toast(ok?'✅ ذخیره شد':'⚠️ فقط روی گوشی ذخیره شد');
@@ -969,9 +975,9 @@ async function saveSettings(){
 async function saveVaccineHour(silent){
   const vaccineRemindHour=Math.max(0,Math.min(23,+document.getElementById('cfgVaccineHour').value||0));
   const vaccineRemindMinute=Math.max(0,Math.min(59,+document.getElementById('cfgVaccineMinute').value||0));
-  const postVacHours=Math.max(1,Math.min(24,+document.getElementById('cfgPostVacHours').value||6));
+  const postVacHours=Math.max(0.25,Math.min(24,+document.getElementById('cfgPostVacHours').value||3));
   const postVacText=(document.getElementById('cfgPostVacText').value||'').trim()||'🥤 بعد از واکسن: یک تانک الکترولیت یا دیپروسین یا ویتامین بدهید';
-  CFG={...CFG,vaccineRemindHour,vaccineRemindMinute,postVacHours,postVacText};
+  CFG={...CFG,vaccineRemindHour,vaccineRemindMinute,postVacHours,pvMig:1,postVacText};
   const key=`waterCfg_${PERIOD_ID}`;
   const ok=await cfSet(key,CFG);
   if(!silent)toast(ok?'✅ ساعتِ یادآوری ذخیره شد':'⚠️ فقط روی گوشی ذخیره شد');
@@ -1111,7 +1117,7 @@ function openSettings(){
   document.getElementById('cfgWeighStart').value=CFG.weighStart;
   document.getElementById('cfgVaccineHour').value=CFG.vaccineRemindHour;
   document.getElementById('cfgVaccineMinute').value=CFG.vaccineRemindMinute;
-document.getElementById('cfgPostVacHours').value=CFG.postVacHours||6;
+document.getElementById('cfgPostVacHours').value=CFG.postVacHours||3;
 document.getElementById('cfgPostVacText').value=CFG.postVacText||'';
   document.getElementById('operatorNameDisplay').textContent=OPERATOR_NAME||'—';
   renderMedList();
@@ -2159,18 +2165,18 @@ async function submitBackfill(){
   toast('🔄 در حال ثبت...',4000);
   const halls=TANKS[tankIdx].halls;
 
-  const [entriesRaw,logRaw]=await Promise.all([
-    cfGetFresh(`e_${PERIOD_ID}`),
-    cfGetFresh(`waterlog_${PERIOD_ID}`)
-  ]);
-  let entries;
-  if(Array.isArray(entriesRaw))entries=entriesRaw;
-  else if(entriesRaw==='CONFIRMED_EMPTY')entries=[];
-  else{toast('⚠️ نتونستیم مطمئن بشیم — دوباره امتحان کن (شاید آفلاینی)',5000);return;}
-  let log;
-  if(Array.isArray(logRaw))log=logRaw;
-  else if(logRaw==='CONFIRMED_EMPTY')log=[];
-  else{toast('⚠️ نتونستیم مطمئن بشیم — دوباره امتحان کن (شاید آفلاینی)',5000);return;}
+  // لاگِ تازه از سرور؛ اگه نت قطع بود از آخرین نسخه‌ی روی گوشی (+ صفِ درانتظار) استفاده می‌کنیم —
+  // قبلاً اینجا می‌گفت «شاید آفلاینی» و ثبت نمی‌کرد. حالا مثلِ ثبتِ عادی روی گوشی می‌ماند و بعد از وصل‌شدنِ نت خودکار ارسال می‌شود.
+  let log=null;
+  try{
+    const logRaw=await cfGetFresh(`waterlog_${PERIOD_ID}`);
+    if(Array.isArray(logRaw))log=logRaw;
+    else if(logRaw==='CONFIRMED_EMPTY')log=[];
+  }catch(e){}
+  if(log===null){
+    try{const c=JSON.parse(localStorage.getItem(`waterlog_${PERIOD_ID}`)||'[]');log=Array.isArray(c)?c:[];}catch{log=[];}
+  }
+  log=log.concat(getPending());
 
   let item;
   if(timeStr){
@@ -2195,22 +2201,25 @@ async function submitBackfill(){
       farmDate:dateStr,farmDayName:'',time:'ثبتِ دستی',ts:Date.now()};
   }
 
-  log.push(item);
-  if(log.length>2000)log=log.slice(-2000);
-  recomputeEntriesWater(entries,log);
-
-  const ok1=await cfSet(`e_${PERIOD_ID}`,entries);
-  const ok2=await cfSet(`waterlog_${PERIOD_ID}`,log);
-  toast(ok1&&ok2?'✅ ثبت شد':'⚠️ فقط بخشی ذخیره شد — دوباره امتحان کن',4000);
-  if(ok1&&ok2){
-    renderPeriodTotal(entries);
-    renderAllTankHistories(log);
-    _archiveLogCache=log;
-    if(document.getElementById('archiveScreen').classList.contains('active'))renderArchive();
-    if(document.getElementById('settingsScreen').classList.contains('active'))renderAdminDeleteList();
-    document.getElementById('bfAmount').value='';
-    document.getElementById('bfTime').value='';
+  // مثلِ ثبتِ عادی: اول توی صفِ گوشی، بعد ارسال. آفلاین باشی همان‌جا می‌ماند و بعداً خودکار می‌رود.
+  const pending=getPending();
+  pending.push(item);
+  setPending(pending);
+  const synced=await flushPendingQueue();
+  document.getElementById('bfAmount').value='';
+  document.getElementById('bfTime').value='';
+  const cachedLog=(()=>{try{return JSON.parse(localStorage.getItem(`waterlog_${PERIOD_ID}`)||'[]');}catch{return[];}})();
+  if(!synced){
+    renderAllTankHistories(cachedLog.concat(getPending()));
+    toast('📶 آفلاین — ثبت روی گوشی ذخیره شد، وقتی نت وصل شد خودکار ارسال می‌شود',6000);
+    return;
   }
+  toast(synced==='PARTIAL'?'⚠️ ثبت ذخیره شد ولی جدولِ کارت جوجه هنوز به‌روز نشده — خودکار دوباره تلاش می‌شود':'✅ ثبت شد',4000);
+  const fresh=await loadWaterLogBestEffort();
+  renderAllTankHistories(fresh);
+  _archiveLogCache=fresh;
+  if(document.getElementById('archiveScreen').classList.contains('active'))renderArchive();
+  if(document.getElementById('settingsScreen').classList.contains('active'))renderAdminDeleteList();
 }
 
 /* ═══ برنامه‌ی دارو/ویتامینِ آب — فقط از تنظیمات قابل‌ویرایشه، توی صفحه‌ی اصلی فقط «امروز» نشون داده می‌شه ═══ */
@@ -2400,24 +2409,28 @@ async function saveVaccineDays(){
 /* واکسن‌های مؤثر: لیستِ مشترک با کارت جوجه (vac_) + روزهای قدیمیِ فقط‌روز */
 const VAC_DEFAULT_HOUR=8, VAC_PLAIN_HOURS=12;
 function effVaccines(){
-  const out=VAC_LIST.filter(v=>v&&v.day>0).map(v=>({id:v.id,day:+v.day,hour:(v.hour!=null&&v.hour!=='')?+v.hour:VAC_DEFAULT_HOUR,name:v.name||'واکسن',legacy:false}));
-  VACCINE_DAYS.forEach(d=>{if(!out.some(x=>x.day===d))out.push({id:null,day:d,hour:null,name:'واکسن',legacy:true,d});});
+  const out=VAC_LIST.filter(v=>v&&v.day>0).map(v=>({id:v.id,enabled:v.enabled!==false,day:+v.day,hour:(v.hour!=null&&v.hour!=='')?+v.hour:VAC_DEFAULT_HOUR,minute:(+v.minute||0),name:v.name||'واکسن',legacy:false}));
+  VACCINE_DAYS.forEach(d=>{if(!out.some(x=>x.day===d))out.push({id:null,enabled:true,day:d,hour:null,name:'واکسن',legacy:true,d});});
   return out.sort((a,b)=>a.day-b.day);
 }
+// فقط واکسن‌های فعال (غیرفعال‌ها در لیست می‌مانند ولی هیچ هشدار/پیامی نمی‌سازند)
+function activeVaccines(){return effVaccines().filter(v=>v.enabled);}
 // پنجره‌ی «آب ساده»: از ۱۲ ساعت قبل تا ساعتِ واکسن (برحسب ساعتِ مطلق از شروعِ روز ۱)
 function vacWindow(v){
   if(v.legacy){const sm=(CFG.vaccineRemindHour||0)+(CFG.vaccineRemindMinute||0)/60;return{start:(v.day-2)*24+sm,end:(v.day-1)*24,postStart:null,postEnd:null};}
-  const end=(v.day-1)*24+v.hour;
-  return{start:end-VAC_PLAIN_HOURS,end,postStart:end+2,postEnd:end+2+(CFG.postVacHours||6)};
+  const end=(v.day-1)*24+v.hour+(v.minute||0)/60;
+  return{start:end-VAC_PLAIN_HOURS,end,postStart:end+2,postEnd:end+2+(CFG.postVacHours||3)};
 }
 function renderVaccineList(){
   const el=document.getElementById('vaccineList');
   const list=effVaccines();
   if(!list.length){el.innerHTML='<div style="color:#999;font-size:12px;padding:6px 0">هنوز روزِ واکسنی اضافه نشده</div>';return;}
   el.innerHTML=list.map((v,idx)=>{
-    const w=vacWindow(v),sd=Math.floor(w.start/24)+1,sh=((w.start%24)+24)%24;
-    const info=v.legacy?'':`<div style="font-size:11px;color:#2e7d32">💧 آب ساده از ${toPersian(sd)}م روز ساعت ${toPersian(Math.floor(sh))}</div>`;
-    return `<div class="med-list-row"><span class="d">روز ${toPersian(v.day)}</span><span class="t">💉 ${v.name}${v.legacy?'':' — ساعت '+toPersian(v.hour)}${info}</span>
+    const w=vacWindow(v),sd=Math.floor(w.start/24)+1;
+    const info=v.legacy?'':`<div style="font-size:11px;color:#2e7d32">💧 آب ساده از ${toPersian(sd)}م روز ساعت ${hmFa(w.start)} · 🥤 هشدار بعد: ${hmFa(w.postStart)} تا ${hmFa(w.postEnd)}</div>`;
+    const off=!v.enabled;
+    return `<div class="med-list-row" style="${off?'opacity:.5;':''}"><span class="d">روز ${toPersian(v.day)}</span><span class="t">💉 ${v.name}${v.legacy?'':' — ساعت '+hmFa(w.end)}${off?' (غیرفعال)':''}${info}</span>
+      ${v.legacy?'':`<button style="background:${off?'#e8f5e9;color:#2e7d32':'#fff3e0;color:#e65100'}" onclick="toggleVaccineEnabled(${idx})">${off?'▶ فعال کن':'⏸ غیرفعال'}</button>`}
       <button onclick="deleteVaccineAt(${idx})">حذف</button></div>`;
   }).join('');
 }
@@ -2430,9 +2443,9 @@ async function addVaccineDay(){
   const hour=hRaw===''?VAC_DEFAULT_HOUR:Math.max(0,Math.min(23,+hRaw||0));
   const name=document.getElementById('vaccineName').value.trim()||'واکسن';
   await refreshVacList(); // اگر هم‌زمان در کارت جوجه چیزی عوض شده، روی آن اضافه شود
-  VAC_LIST.push({id:'vac_'+Date.now(),name,day,route:'خوراکی',note:'',hour});
+  VAC_LIST.push({id:'vac_'+Date.now(),name,day,route:'خوراکی',note:'',hour,minute:Math.max(0,Math.min(59,+document.getElementById('vaccineMinIn').value||0))});
   VAC_LIST.sort((a,b)=>a.day-b.day);
-  ['vaccineDay','vaccineHourIn','vaccineName'].forEach(id=>document.getElementById(id).value='');
+  ['vaccineDay','vaccineHourIn','vaccineMinIn','vaccineName'].forEach(id=>document.getElementById(id).value='');
   renderVaccineList();
   await Promise.all([saveVacList(),saveVaccineHour(true)]);
   toast('✅ واکسن ثبت شد؛ ۱۲ ساعت قبلش آب ساده خودکار نشان داده می‌شود');
@@ -2442,6 +2455,22 @@ async function deleteVaccineAt(idx){
   if(v.legacy){VACCINE_DAYS=VACCINE_DAYS.filter(d=>d!==v.day);await saveVaccineDays();}
   else{await refreshVacList();VAC_LIST=VAC_LIST.filter(x=>x.id!==v.id);await saveVacList();}
   renderVaccineList();renderTodayMedBanner();
+}
+async function toggleVaccineEnabled(idx){
+  const v=effVaccines()[idx];if(!v||v.legacy)return;
+  await refreshVacList();
+  const r=VAC_LIST.find(x=>x.id===v.id);if(!r)return;
+  r.enabled=(r.enabled===false);
+  await saveVacList();
+  renderVaccineList();renderTodayMedBanner();
+  toast(r.enabled===false?'⏸ غیرفعال شد (حذف نشد)':'▶ فعال شد');
+}
+async function toggleMedEnabled(idx){
+  const m=MED_SCHEDULE[idx];if(!m)return;
+  m.enabled=(m.enabled===false);
+  renderMedList();renderTodayMedBanner();
+  await saveMedSchedule();
+  toast(m.enabled===false?'⏸ غیرفعال شد (حذف نشد)':'▶ فعال شد');
 }
 async function deleteVaccineDay(idx){return deleteVaccineAt(idx);}
 /* ═══ تهویه/دما — بازه‌ی روزی → تعدادِ فن + دمای مطلوب؛ کنارِ دایره‌ی روز روی صفحه‌ی اصلی نشون داده می‌شه ═══ */
@@ -2627,7 +2656,7 @@ function _medDayLabel(d){return 'روز '+toPersian(d);}
 function _medItemsOnDay(day){
   const out=[];
   MED_SCHEDULE.forEach(m=>{
-    if(m.type==='weekday')return;
+    if(m.type==='weekday'||m.enabled===false)return;
     if(medItemMatchesDay(m,day,-1))out.push(m);
   });
   return out;
@@ -2639,12 +2668,12 @@ function _medRowHtml(m){
 }
 function openMedList(){
   const age=computeAge();
-  const weekly=MED_SCHEDULE.filter(m=>m.type==='weekday');
+  const weekly=MED_SCHEDULE.filter(m=>m.type==='weekday'&&m.enabled!==false);
   let maxDay=42;
   MED_SCHEDULE.forEach(m=>{if(m.type!=='weekday')maxDay=Math.max(maxDay,m.toDay||m.day||0);});
-  effVaccines().forEach(v=>{maxDay=Math.max(maxDay,v.day);});
+  activeVaccines().forEach(v=>{maxDay=Math.max(maxDay,v.day);});
   const vacByDay={},plainByDay={},postByDay={};
-  effVaccines().forEach(v=>{(vacByDay[v.day]=vacByDay[v.day]||[]).push(v);const w=vacWindow(v),sd=Math.floor(w.start/24)+1,sh=Math.floor(((w.start%24)+24)%24);if(sd>=1){(plainByDay[sd]=plainByDay[sd]||[]).push({v,sh});}if(w.postStart!=null){const pd=Math.floor(w.postStart/24)+1,ph=Math.floor(((w.postStart%24)+24)%24);(postByDay[pd]=postByDay[pd]||[]).push({v,ph});}});
+  activeVaccines().forEach(v=>{(vacByDay[v.day]=vacByDay[v.day]||[]).push(v);const w=vacWindow(v),sd=Math.floor(w.start/24)+1,sh=hmFa(w.start);if(sd>=1){(plainByDay[sd]=plainByDay[sd]||[]).push({v,sh});}if(w.postStart!=null){const pd=Math.floor(w.postStart/24)+1,ph=hmFa(w.postStart);(postByDay[pd]=postByDay[pd]||[]).push({v,ph});}});
   let html='';
   if(weekly.length){
     html+=`<div class="card" style="border:2px solid #6a1b9a"><h3 style="color:#6a1b9a">🗓️ هفتگی</h3>`+weekly.map(m=>`<div style="padding:5px 0;font-size:13px">${m.important?'⚠️ ':'• '}<b>${m.text}</b> <span style="color:#6a1b9a;font-size:11px">— ${(m.weekdays||[]).map(w=>WEEKDAY_TAG[w]).join('، ')}</span></div>`).join('')+`</div>`;
@@ -2657,9 +2686,9 @@ function openMedList(){
     const isToday=age===d,isPast=age!=null&&d<age;
     html+=`<div class="card" style="${isToday?'border:3px solid #e65100;background:#fff8f0':(isPast?'opacity:.55':'')}">
       <h3 style="margin:0 0 4px;color:${isToday?'#e65100':'#1b5e20'}">${_medDayLabel(d)}${isToday?' — امروز 👈':(age!=null&&d===age+1?' — فردا':'')}</h3>
-      ${plains.map(x=>`<div style="padding:4px 0;font-size:13px;font-weight:900;color:#0277bd">💧 از ساعت ${toPersian(x.sh)}: فقط آب ساده (${x.v.day>d?'فردا':'امروز'} واکسن)</div>`).join('')}
-      ${vacs.map(v=>`<div style="padding:4px 0;font-size:13px;font-weight:900;color:#c62828">💉 ${v.name}${v.legacy?'':' — ساعت '+toPersian(v.hour)}</div>`).join('')}
-      ${posts.map(x=>`<div style="padding:4px 0;font-size:13px;font-weight:900;color:#2e7d32">🥤 از ساعت ${toPersian(x.ph)}: ${(CFG.postVacText||'🥤 بعد از واکسن: یک تانک الکترولیت یا دیپروسین یا ویتامین بدهید').replace(/^🥤\s*/,'')}</div>`).join('')}
+      ${plains.map(x=>`<div style="padding:4px 0;font-size:13px;font-weight:900;color:#0277bd">💧 از ساعت ${x.sh}: فقط آب ساده (${x.v.day>d?'فردا':'امروز'} واکسن)</div>`).join('')}
+      ${vacs.map(v=>`<div style="padding:4px 0;font-size:13px;font-weight:900;color:#c62828">💉 ${v.name}${v.legacy?'':' — ساعت '+hmFa(vacWindow(v).end)}</div>`).join('')}
+      ${posts.map(x=>`<div style="padding:4px 0;font-size:13px;font-weight:900;color:#2e7d32">🥤 از ساعت ${x.ph}: ${(CFG.postVacText||'🥤 بعد از واکسن: یک تانک الکترولیت یا دیپروسین یا ویتامین بدهید').replace(/^🥤\s*/,'')}</div>`).join('')}
       ${items.map(_medRowHtml).join('')}
     </div>`;
   }
@@ -2724,7 +2753,9 @@ function renderMedList(){
     const tanksTxt=(m.tanks||[]).map(t=>TANK_TAG[t]).join('، ')||'—';
     const timeTxt=(m.from!=null||m.to!=null)?` <span style="color:#0277bd">(${m.from!=null?toPersian(m.from):'صبح'} تا ${m.to!=null?toPersian(m.to):'شب'})</span>`:'';
     const impTxt=m.important?'⚠️ ':'';
-    return `<div class="med-list-row"><span class="d">${medItemLabel(m)}</span><span class="t">${impTxt}${m.text}${timeTxt}<br><span style="color:#00695c;font-size:11px">تانک: ${tanksTxt}</span></span>
+    const off=m.enabled===false;
+    return `<div class="med-list-row" style="${off?'opacity:.5;':''}"><span class="d">${medItemLabel(m)}</span><span class="t">${impTxt}${m.text}${timeTxt}${off?' (غیرفعال)':''}<br><span style="color:#00695c;font-size:11px">تانک: ${tanksTxt}</span></span>
+      <button style="background:${off?'#e8f5e9;color:#2e7d32':'#fff3e0;color:#e65100'}" onclick="toggleMedEnabled(${realIdx})">${off?'▶ فعال کن':'⏸ غیرفعال'}</button>
       <button style="background:#e3f2fd;color:#0277bd" onclick="editMedItem(${realIdx})">ویرایش</button>
       <button onclick="deleteMedItem(${realIdx})">حذف</button></div>`;
   }).join('');
@@ -2825,6 +2856,7 @@ function pickActiveMedItems(day,tankIdx){
   const jsWeekday=new Date().getDay();
   const hour=new Date().getHours();
   return MED_SCHEDULE.filter(m=>{
+    if(m.enabled===false)return false;
     if(!medItemMatchesDay(m,day,jsWeekday))return false;
     if(!(m.tanks||[]).includes(tankIdx))return false;
     if(m.from==null&&m.to==null)return true; // کلِ روز
@@ -2854,14 +2886,14 @@ function vaccineOverride(day){
   // برنامه‌ی دقیقِ ساعتیِ خودِ واکسن و داروی بعدش رو جدا می‌نویسی؛ بعدِ تمومِ اونا، اگه چیزی ننوشتی، باید ساده «آب ساده» باشه.
   // فقط یادآوریِ «فردا واکسنه» (روزِ قبل) می‌مونه، چون اون یه هشدارِ روبه‌جلوئه، نه پرکننده‌ی خالی.
   const nowAbs=(day-1)*24+now.getHours()+now.getMinutes()/60;
-  for(const v of effVaccines()){
+  for(const v of activeVaccines()){
     const w=vacWindow(v);
     if(nowAbs>=w.start&&nowAbs<w.end){
-      const when=v.day>day?'فردا واکسن داریم':'امروز ساعت '+toPersian(v.hour)+' واکسن داریم';
+      const when=v.day>day?'فردا واکسن داریم':'امروز ساعت '+hmFa(w.end)+' واکسن داریم';
       return{text:'💧 آب ساده — '+when+(v.name&&v.name!=='واکسن'?' ('+v.name+')':'')+' — دارو و ویتامین نده',important:true,vac:true,mode:'override'};
     }
     if(!v.legacy){
-      if(nowAbs>=w.end&&nowAbs<w.postStart)return{text:'💉 آب واکسن — تا ساعت '+toPersian(Math.floor(w.postStart%24))+' فقط آب واکسن بدهید، چیز دیگری اضافه نکنید'+(v.name&&v.name!=='واکسن'?' ('+v.name+')':''),important:true,vac:true,mode:'override'};
+      if(nowAbs>=w.end&&nowAbs<w.postStart)return{text:'💉 آب واکسن — تا ساعت '+hmFa(w.postStart)+' فقط آب واکسن بدهید، چیز دیگری اضافه نکنید'+(v.name&&v.name!=='واکسن'?' ('+v.name+')':''),important:true,vac:true,mode:'override'};
       if(nowAbs>=w.postStart&&nowAbs<w.postEnd)return{text:CFG.postVacText||'🥤 بعد از واکسن: یک تانک الکترولیت یا دیپروسین یا ویتامین بدهید',important:true,vac:true,mode:'add'};
     }
   }
