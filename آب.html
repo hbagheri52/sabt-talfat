@@ -198,6 +198,27 @@ if('serviceWorker' in navigator){
   #settingsScreen label,#settingsScreen .set-row label{font-weight:800;color:#1b3a1b}
   #settingsScreen .med-list-row .t{font-weight:800;color:#12240f}
 </style>
+<style>
+#arcFull{position:fixed;inset:0;z-index:9999;background:#fff;overflow:auto;color:#000;direction:rtl;font-family:inherit}
+#arcFull .arcf-bar{position:sticky;top:0;display:flex;gap:8px;padding:10px;background:#1b5e20;z-index:2}
+#arcFull .arcf-bar button{flex:1;padding:12px;border:0;border-radius:10px;font-weight:800;font-size:14px;background:#fff;color:#1b5e20;font-family:inherit}
+#arcFullBody{padding:12px 14px 40px}
+#arcFullBody h2{font-size:16px;margin:0 0 4px}
+#arcFullBody h3{font-size:14px;margin:18px 0 6px;padding:5px 8px;background:#e8f5e9;border-radius:6px}
+#arcFullBody table{width:100%;border-collapse:collapse;font-size:11.5px;margin-bottom:6px}
+#arcFullBody th,#arcFullBody td{border:1px solid #999;padding:3px 5px;text-align:center}
+#arcFullBody th{background:#eee}
+#arcFullBody tr.dayhead td{background:#f1f8e9;font-weight:800}
+#arcFullBody .gapc{color:#e65100}
+@media print{
+  body>*:not(#arcFull){display:none!important}
+  #arcFull{position:static!important;overflow:visible!important}
+  #arcFull .no-print{display:none!important}
+  #arcFullBody{padding:0}
+  #arcFullBody h3{break-after:avoid}
+  #arcFullBody tr{break-inside:avoid}
+}
+</style>
 </head>
 <body>
 
@@ -369,6 +390,7 @@ if('serviceWorker' in navigator){
       <button onclick="goSettingsTab('setTabFan',this)">🌬️ تهویه/دما</button>
       <button onclick="goSettingsTab('setTabDanger',this)">🗑️ حذف/پاک‌کردن</button>
       <button onclick="goSettingsTab('setTabAudit',this)">🕘 تاریخچهٔ تغییرات</button>
+      <button onclick="goSettingsTab('setTabPrint',this)">🖨️ آرشیو کامل / چاپ</button>
     </div>
     <div class="settings-tab" id="setTabGeneral">
     <div class="card">
@@ -559,9 +581,34 @@ if('serviceWorker' in navigator){
       <div id="auditLogBody">—</div>
     </div>
     </div>
+    <div class="settings-tab" id="setTabPrint" style="display:none">
+    <div class="card">
+      <h3>🖨️ آرشیو کامل / چاپ</h3>
+      <p style="font-size:11px;color:#999;margin:0 0 10px">کلِ ثبت‌های آب را یک‌جا در یک صفحه می‌بینی (از اولین روز تا امروز) و می‌توانی چاپ یا PDF بگیری.</p>
+      <div class="set-row"><label>تانک</label>
+        <select id="prTank" style="padding:8px;border:1px solid #ccc;border-radius:8px">
+          <option value="all">همه‌ی تانک‌ها</option><option value="0">۱و۲</option><option value="1">۳و۴</option><option value="2">۵و۶</option>
+        </select>
+      </div>
+      <div class="set-row"><label>ترتیب</label>
+        <select id="prOrder" style="padding:8px;border:1px solid #ccc;border-radius:8px">
+          <option value="asc">قدیمی‌ترین اول (مثل گزارش)</option><option value="desc">جدیدترین اول</option>
+        </select>
+      </div>
+      <button class="btn-back" style="margin-top:10px;background:#1565c0;color:#fff" onclick="openFullArchive()">📄 نمایش کامل در یک صفحه</button>
+    </div>
+    </div>
     <button class="btn-back" onclick="closeSettings()">بازگشت</button>
   </div>
 
+</div>
+
+<div id="arcFull" style="display:none">
+  <div class="arcf-bar no-print">
+    <button onclick="window.print()">🖨️ چاپ / ذخیره PDF</button>
+    <button onclick="closeFullArchive()">✖ بستن</button>
+  </div>
+  <div id="arcFullBody"></div>
 </div>
 
 <div class="toast" id="toast"></div>
@@ -1101,6 +1148,56 @@ async function resetAllWaterData(){
   _archiveLogCache=[];
   toast('✅ پاک شد');
 }
+/* ═══ آرشیو کامل در یک صفحه + چاپ ═══ */
+async function openFullArchive(){
+  const box=document.getElementById('arcFullBody');
+  document.getElementById('arcFull').style.display='block';
+  box.innerHTML='<div style="padding:30px;text-align:center">در حال بارگذاری...</div>';
+  let log=[];
+  try{log=await loadWaterLogBestEffort();}catch(e){}
+  log=(log||[]).filter(l=>l&&l.farmDate&&l.time&&!isCorruptLogItem(l));
+  const sel=document.getElementById('prTank').value;
+  const asc=document.getElementById('prOrder').value==='asc';
+  const tanks=sel==='all'?[0,1,2]:[+sel];
+  const nowD=new Date();
+  const jd=gregorianToJalali(nowD.getFullYear(),nowD.getMonth()+1,nowD.getDate());
+  const todayStr=`${jd[0]}/${String(jd[1]).padStart(2,'0')}/${String(jd[2]).padStart(2,'0')}`;
+  const gapText=ms=>{const m=Math.round(ms/60000);if(m<1)return '<۱ دقیقه';const h=Math.floor(m/60),mm=m%60;return (h?toPersian(h)+' ساعت':'')+(h&&mm?' و ':'')+(mm?toPersian(mm)+' دقیقه':'');};
+  let html=`<h2>💧 آرشیو کامل مصرف آب — دوره ${PERIOD_CODE||''}</h2><div style="font-size:11px;color:#555">تاریخ گزارش: ${toPersian(todayStr)} · ${toPersian(nowD.getHours())}:${String(nowD.getMinutes()).padStart(2,'0').replace(/\d/g,d=>'۰۱۲۳۴۵۶۷۸۹'[d])}</div>`;
+  let grand=0,anyRows=false;
+  tanks.forEach(ti=>{
+    const rows=log.filter(l=>l.tank===ti);
+    if(!rows.length){html+=`<h3>تانک ${TANK_TAG[ti]}</h3><div style="font-size:12px;color:#777">ثبتی نیست</div>`;return;}
+    anyRows=true;
+    const calc=computeCalculatedDaySumsForTank(ti,log);
+    const timedAsc=rows.filter(l=>!isUntimedItem(l)&&Number.isFinite(+l.ts)).sort((a,b)=>a.ts-b.ts);
+    const prevOf=new Map();timedAsc.forEach((l,i)=>{if(i>0)prevOf.set(l,timedAsc[i-1]);});
+    const byDay={};rows.forEach(l=>{(byDay[l.farmDate]=byDay[l.farmDate]||{name:l.farmDayName||'',items:[]}).items.push(l);});
+    let days=Object.keys(byDay).sort();if(!asc)days.reverse();
+    let tankTotal=0;
+    html+=`<h3>تانک ${TANK_TAG[ti]}</h3><table><thead><tr><th>ساعت</th><th>مقدار (L)</th><th>فاصله از ثبت قبل</th><th>ثبت‌کننده</th><th>توضیح</th></tr></thead><tbody>`;
+    days.forEach(d=>{
+      const g=byDay[d];
+      const items=g.items.slice().sort((a,b)=>asc?(a.ts-b.ts):(b.ts-a.ts));
+      const dayTotal=items.reduce((a,l)=>a+(l.totalAmount!=null?(+l.totalAmount||0):0),0);
+      tankTotal+=dayTotal;
+      const age=computeAgeForFarmDate(d);
+      html+=`<tr class="dayhead"><td colspan="5">${toPersian(d)} ${g.name||''}${age?' · روز '+toPersian(age):''} — جمع ثبت‌ها: ${toPersian(Math.round(dayTotal))} L${calc[d]!=null?' · مصرف محاسبه‌شده: '+toPersian(Math.round(calc[d]))+' L':''}</td></tr>`;
+      items.forEach(l=>{
+        const prev=prevOf.get(l);
+        const gap=prev?gapText(l.ts-prev.ts):'—';
+        const notes=[l.manual?'دستی':'',isPreDawnTime(l)?'🌙 بعد از نیمه‌شب (روز مزرعه‌ی قبل)':''].filter(Boolean).join(' · ');
+        html+=`<tr><td>${l.time}</td><td>${l.totalAmount!=null?toPersian(l.totalAmount):'شروع'}</td><td class="gapc">${gap}</td><td>${l.by||'—'}</td><td>${notes}</td></tr>`;
+      });
+    });
+    html+=`</tbody></table><div style="font-size:12px;font-weight:800">جمع کلِ ثبت‌های تانک ${TANK_TAG[ti]}: ${toPersian(Math.round(tankTotal))} لیتر</div>`;
+    grand+=tankTotal;
+  });
+  if(sel==='all'&&anyRows)html+=`<h3>جمع همه‌ی تانک‌ها: ${toPersian(Math.round(grand))} لیتر</h3>`;
+  box.innerHTML=html;
+  document.getElementById('arcFull').scrollTop=0;
+}
+function closeFullArchive(){document.getElementById('arcFull').style.display='none';}
 function goSettingsTab(tabId,btn){
   document.querySelectorAll('#settingsScreen .subtabs button').forEach(b=>b.classList.remove('on'));
   btn.classList.add('on');
