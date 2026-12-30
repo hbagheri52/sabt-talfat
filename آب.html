@@ -587,7 +587,7 @@ if('serviceWorker' in navigator){
       <p style="font-size:11px;color:#999;margin:0 0 10px">کلِ ثبت‌های آب را یک‌جا در یک صفحه می‌بینی (از اولین روز تا امروز) و می‌توانی چاپ یا PDF بگیری.</p>
       <div class="set-row"><label>تانک</label>
         <select id="prTank" style="padding:8px;border:1px solid #ccc;border-radius:8px">
-          <option value="all">همه‌ی تانک‌ها</option><option value="0">۱و۲</option><option value="1">۳و۴</option><option value="2">۵و۶</option>
+          <option value="all">همه‌ی تانک‌ها (جدا جدا)</option><option value="cmp">📊 مقایسه‌ی ۳ تانک کنار هم</option><option value="0">۱و۲</option><option value="1">۳و۴</option><option value="2">۵و۶</option>
         </select>
       </div>
       <div class="set-row"><label>ترتیب</label>
@@ -1158,12 +1158,41 @@ async function openFullArchive(){
   log=(log||[]).filter(l=>l&&l.farmDate&&l.time&&!isCorruptLogItem(l));
   const sel=document.getElementById('prTank').value;
   const asc=document.getElementById('prOrder').value==='asc';
-  const tanks=sel==='all'?[0,1,2]:[+sel];
+  const tanks=(sel==='all'||sel==='cmp')?[0,1,2]:[+sel];
   const nowD=new Date();
   const jd=gregorianToJalali(nowD.getFullYear(),nowD.getMonth()+1,nowD.getDate());
   const todayStr=`${jd[0]}/${String(jd[1]).padStart(2,'0')}/${String(jd[2]).padStart(2,'0')}`;
   const gapText=ms=>{const m=Math.round(ms/60000);if(m<1)return '<۱ دقیقه';const h=Math.floor(m/60),mm=m%60;return (h?toPersian(h)+' ساعت':'')+(h&&mm?' و ':'')+(mm?toPersian(mm)+' دقیقه':'');};
   let html=`<h2>💧 آرشیو کامل مصرف آب — دوره ${PERIOD_CODE||''}</h2><div style="font-size:11px;color:#555">تاریخ گزارش: ${toPersian(todayStr)} · ${toPersian(nowD.getHours())}:${String(nowD.getMinutes()).padStart(2,'0').replace(/\d/g,d=>'۰۱۲۳۴۵۶۷۸۹'[d])}</div>`;
+  if(sel==='cmp'){
+    const fa=n=>toPersian(Math.round(n));
+    const calc=tanks.map(ti=>computeCalculatedDaySumsForTank(ti,log));
+    const reg=tanks.map(ti=>{const m={};log.filter(l=>l.tank===ti&&l.totalAmount!=null).forEach(l=>{m[l.farmDate]=(m[l.farmDate]||0)+(+l.totalAmount||0);});return m;});
+    const cnt=tanks.map(ti=>{const m={};log.filter(l=>l.tank===ti).forEach(l=>{m[l.farmDate]=(m[l.farmDate]||0)+1;});return m;});
+    const dset=new Set();log.forEach(l=>dset.add(l.farmDate));
+    let days=[...dset].sort();if(!asc)days.reverse();
+    const tot=[0,0,0],regTot=[0,0,0],nd=[0,0,0];
+    html+=`<h3>📊 مقایسه‌ی مصرف روزانه‌ی تانک‌ها</h3><div style="font-size:10.5px;color:#555;margin-bottom:6px">عددِ درشت = مصرفِ محاسبه‌شده (لیتر)، عددِ ریز = جمعِ مقدارهای ثبت‌شده. 🟥 بیشترین مصرفِ آن روز · 🟩 کمترین.</div>
+    <table><thead><tr><th>روز / تاریخ</th><th>${TANK_TAG[0]}</th><th>${TANK_TAG[1]}</th><th>${TANK_TAG[2]}</th><th>اختلاف بیشترین و کمترین</th></tr></thead><tbody>`;
+    days.forEach(d=>{
+      const vals=tanks.map((ti,i)=>calc[i][d]!=null?calc[i][d]:(reg[i][d]!=null?reg[i][d]:null));
+      const have=vals.filter(v=>v!=null);
+      const mx=have.length>1?Math.max(...have):null,mn=have.length>1?Math.min(...have):null;
+      const age=computeAgeForFarmDate(d);
+      html+=`<tr><td style="white-space:nowrap">${age?'روز '+toPersian(age)+'<br>':''}<span style="font-size:10px">${toPersian(d)}</span></td>`+vals.map((v,i)=>{
+        if(v==null)return '<td style="color:#aaa">—</td>';
+        tot[i]+=v;nd[i]++;regTot[i]+=(reg[i][d]||0);
+        const bg=(mx!=null&&mx!==mn)?(v===mx?'background:#ffcdd2':(v===mn?'background:#c8e6c9':'')):'';
+        return `<td style="${bg}"><b>${fa(v)}</b><br><span style="font-size:9.5px;color:#555">ثبت: ${fa(reg[i][d]||0)} (${toPersian(cnt[i][d]||0)}×)</span></td>`;
+      }).join('')+`<td>${mx!=null?fa(mx-mn)+' L<br><span style="font-size:9.5px;color:#555">'+(mn>0?toPersian(Math.round((mx-mn)/mn*100))+'٪ بیشتر':'')+'</span>':'—'}</td></tr>`;
+    });
+    const sum=tot[0]+tot[1]+tot[2];
+    html+=`<tr class="dayhead"><td>جمع کل</td>${tot.map(t=>`<td>${fa(t)}</td>`).join('')}<td>${fa(sum)}</td></tr>`;
+    html+=`<tr class="dayhead"><td>سهم از کل</td>${tot.map(t=>`<td>${sum>0?toPersian(Math.round(t/sum*100)):'۰'}٪</td>`).join('')}<td></td></tr>`;
+    html+=`<tr class="dayhead"><td>میانگین روزانه</td>${tot.map((t,i)=>`<td>${nd[i]?fa(t/nd[i]):'—'}</td>`).join('')}<td></td></tr>`;
+    html+=`</tbody></table>`;
+    box.innerHTML=html;document.getElementById('arcFull').scrollTop=0;return;
+  }
   let grand=0,anyRows=false;
   tanks.forEach(ti=>{
     const rows=log.filter(l=>l.tank===ti);
