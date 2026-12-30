@@ -1495,11 +1495,39 @@ async function syncEntriesFromLog(log){
   setEntriesDirty(true);
   return false;
 }
+// ثبتِ خراب (تاریخِ NaN / زمانِ نامعتبر) — هیچ‌وقت نباید وارد لاگ بشه یا بمونه
+function isCorruptLogItem(l){
+  if(!l)return true;
+  if(/NaN|Invalid/.test(String(l.farmDate)+String(l.time)))return true;
+  if(!(l.manual&&(l.time==='ثبتِ دستی'||l.ts==null))&&l.ts!=null&&!Number.isFinite(+l.ts))return true;
+  return false;
+}
+// پاک‌کردنِ ثبت‌های خراب (تاریخ NaN) از لاگِ سرور — خودکار موقعِ ورود
+let _purging=false;
+async function purgeCorruptLog(){
+  if(_purging||_flushing||!PERIOD_ID)return;
+  _purging=true;
+  try{
+    const server=await readServerStrict(`waterlog_${PERIOD_ID}`,2);
+    if(server===null||!server.some(isCorruptLogItem))return;
+    const clean=dedupeLogById(server).filter(x=>!isCorruptLogItem(x));
+    if(!(await cfSet(`waterlog_${PERIOD_ID}`,clean)))return;
+    try{localStorage.setItem(`waterlog_${PERIOD_ID}`,JSON.stringify(clean));}catch{}
+    setEntriesDirty(true);
+    await syncEntriesFromLog(clean);
+    renderAllTankHistories(clean.concat(getPending()));
+    _archiveLogCache=clean;
+    if(document.getElementById('archiveScreen').classList.contains('active'))renderArchive();
+    toast('🧹 یک ثبتِ خراب (تاریخ نامعتبر) پاک شد',4000);
+  }catch(e){console.error(e);}
+  finally{_purging=false;}
+}
 async function flushPendingQueue(){
   if(_flushing)return false;
   _flushing=true;
   try{
-    const pending=getPending();
+    let pending=getPending();
+    if(pending.some(isCorruptLogItem)){pending=pending.filter(x=>!isCorruptLogItem(x));setPending(pending);}
     if(!pending.length){
       if(!isEntriesDirty()){_flushing=false;return true;}
       const srvLog=await readServerStrict(`waterlog_${PERIOD_ID}`,2);
@@ -1510,7 +1538,7 @@ async function flushPendingQueue(){
     }
     const server=await readServerStrict(`waterlog_${PERIOD_ID}`,2);
     if(server===null){ setConnBadge('offline','آفلاین'); _flushing=false; return false; }
-    let log=dedupeLogById(server.concat(pending));
+    let log=dedupeLogById(server.concat(pending)).filter(x=>!isCorruptLogItem(x)); // ثبتِ خرابِ قدیمی هم همین‌جا از لاگ پاک می‌شود
     if(log.length>2000)log=log.slice(-2000);
     let stored=false;
     for(let attempt=0;attempt<3;attempt++){
@@ -2160,11 +2188,16 @@ async function renderAdminDeleteList(){
    و توی لاگ (سوابق/آرشیو) هم به‌شکلِ یه ثبتِ «دستی» قابلِ دیدن و قابلِ حذف ثبت می‌شه ═══ */
 async function submitBackfill(){
   const tankIdx=+document.getElementById('bfTank').value;
-  const dateStr=document.getElementById('bfDate').value.trim();
-  const timeStr=document.getElementById('bfTime').value; // "HH:MM" یا خالی
+  // رقم‌های فارسی/عربی → انگلیسی (قبلاً ساعت/تاریخِ با رقمِ فارسی «Invalid Date / NaN» می‌ساخت)
+  const _en=x=>String(x||'').replace(/[۰-۹]/g,c=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(c)).replace(/[٠-٩]/g,c=>'٠١٢٣٤٥٦٧٨٩'.indexOf(c)).trim();
+  const dateStr=_en(document.getElementById('bfDate').value).replace(/-/g,'/');
+  const timeStr=_en(document.getElementById('bfTime').value); // "HH:MM" یا خالی
   const amount=+document.getElementById('bfAmount').value;
   if(!/^\d{4}\/\d{2}\/\d{2}$/.test(dateStr)){toast('⚠️ تاریخ باید به‌شکلِ ۱۴۰۵/۰۶/۲۰ باشه');return;}
   if(!amount||amount<=0){toast('⚠️ مقدار رو وارد کن');return;}
+  {const [_y,_m,_d]=dateStr.split('/').map(Number);
+   if(_y<1300||_y>1500||_m<1||_m>12||_d<1||_d>31){toast('⚠️ تاریخ معتبر نیست');return;}
+   if(timeStr&&!/^([01]?\d|2[0-3]):[0-5]\d$/.test(timeStr)){toast('⚠️ ساعت معتبر نیست (مثلاً 08:30)');return;}}
   toast('🔄 در حال ثبت...',4000);
   const halls=TANKS[tankIdx].halls;
 
@@ -2188,6 +2221,7 @@ async function submitBackfill(){
     const [hh,mm]=timeStr.split(':').map(Number);
     const [gy,gm,gd]=jalaliToGregorian(jy,jm,jd);
     const ts=new Date(gy,gm-1,gd,hh,mm,0,0).getTime();
+    if(!Number.isFinite(ts)){toast('⚠️ تاریخ یا ساعت معتبر نیست — ثبت نشد');return;}
 
     // ثبتِ ساعت‌دار مثلِ یه ثبتِ عادی تو زنجیره‌ی پرشدن‌هایِ این تانک قرار می‌گیره؛ سهمِ آب بعد از اضافه‌شدنش
     // از رو کلِ لاگ دوباره حساب می‌شه (پایین)، پس نیازی به بازمحاسبه‌ی دستیِ ثبت‌هایِ همسایه نیست
@@ -3039,6 +3073,7 @@ async function enterMain(){
   refreshLocks(); // بعد از لودِ لاگِ واقعی، تا قفل‌ها بر اساسِ آخرین‌ثبتِ همه‌ی گوشی‌ها باشه، نه فقط همین گوشی
   renderPeriodTotal(Array.isArray(entriesRaw)?entriesRaw:[]);
   updatePendingBadge();
+  if(logRaw.some(isCorruptLogItem))purgeCorruptLog();
   if(getPending().length||isEntriesDirty())flushPendingQueue();
 }
 
