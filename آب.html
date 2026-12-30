@@ -2428,11 +2428,14 @@ function renderVaccineList(){
   const el=document.getElementById('vaccineList');
   const list=effVaccines();
   if(!list.length){el.innerHTML='<div style="color:#999;font-size:12px;padding:6px 0">هنوز روزِ واکسنی اضافه نشده</div>';return;}
+  const _age=computeAge(),_n=new Date(),_nowAbs=_age!=null?(_age-1)*24+_n.getHours()+_n.getMinutes()/60:null;
   el.innerHTML=list.map((v,idx)=>{
     const w=vacWindow(v),sd=Math.floor(w.start/24)+1;
     const info=v.legacy?'':`<div style="font-size:11px;color:#2e7d32">💧 آب ساده از ${toPersian(sd)}م روز ساعت ${hmFa(w.start)} · 🥤 هشدار بعد: ${hmFa(w.postStart)} تا ${hmFa(w.postEnd)}</div>`;
     const off=!v.enabled;
-    return `<div class="med-list-row" style="${off?'opacity:.5;':''}"><span class="d">روز ${toPersian(v.day)}</span><span class="t">💉 ${v.name}${v.legacy?'':' — ساعت '+hmFa(w.end)}${off?' (غیرفعال)':''}${info}</span>
+    let ph='';
+    if(!off&&!v.legacy&&_nowAbs!=null){if(_nowAbs>=w.start&&_nowAbs<w.end)ph='💧 فعال: آب ساده';else if(_nowAbs>=w.end&&_nowAbs<w.postStart)ph='💉 فعال: آب واکسن';else if(_nowAbs>=w.postStart&&_nowAbs<w.postEnd)ph='🥤 فعال: هشدار بعد از واکسن';}
+    return `<div class="med-list-row" style="${off?'opacity:.5;':(ph?'background:#e8f5e9;box-shadow:inset -5px 0 0 #2e7d32;border-radius:8px;':'')}"><span class="d">روز ${toPersian(v.day)}</span><span class="t">💉 ${v.name}${v.legacy?'':' — ساعت '+hmFa(w.end)}${off?' (غیرفعال)':(ph?' <b style="color:#2e7d32">'+ph+'</b>':'')}${info}</span>
       ${v.legacy?'':`<button style="background:${off?'#e8f5e9;color:#2e7d32':'#fff3e0;color:#e65100'}" onclick="toggleVaccineEnabled(${idx})">${off?'▶ فعال کن':'⏸ غیرفعال'}</button>`}
       <button onclick="deleteVaccineAt(${idx})">حذف</button></div>`;
   }).join('');
@@ -2752,12 +2755,13 @@ async function copyMedFrom(mode){
 function renderMedList(){
   const el=document.getElementById('medList');
   if(!MED_SCHEDULE.length){el.innerHTML='<div style="color:#999;font-size:12px;padding:6px 0">هنوز برنامه‌ای اضافه نشده</div>';return;}
+  const _age=computeAge();
   el.innerHTML=MED_SCHEDULE.map((m,realIdx)=>{
     const tanksTxt=(m.tanks||[]).map(t=>TANK_TAG[t]).join('، ')||'—';
     const timeTxt=(m.from!=null||m.to!=null)?` <span style="color:#0277bd">(${m.from!=null?toPersian(m.from):'صبح'} تا ${m.to!=null?toPersian(m.to):'شب'})</span>`:'';
     const impTxt=m.important?'⚠️ ':'';
-    const off=m.enabled===false;
-    return `<div class="med-list-row" style="${off?'opacity:.5;':''}"><span class="d">${medItemLabel(m)}</span><span class="t">${impTxt}${m.text}${timeTxt}${off?' (غیرفعال)':''}<br><span style="color:#00695c;font-size:11px">تانک: ${tanksTxt}</span></span>
+    const off=m.enabled===false,act=medActiveNow(m,_age);
+    return `<div class="med-list-row" style="${off?'opacity:.5;':(act?'background:#e8f5e9;box-shadow:inset -5px 0 0 #2e7d32;border-radius:8px;':'')}"><span class="d">${medItemLabel(m)}</span><span class="t">${impTxt}${m.text}${timeTxt}${off?' (غیرفعال)':(act?' <b style="color:#2e7d32">🟢 فعال الان</b>':'')}<br><span style="color:#00695c;font-size:11px">تانک: ${tanksTxt}</span></span>
       <button style="background:${off?'#e8f5e9;color:#2e7d32':'#fff3e0;color:#e65100'}" onclick="toggleMedEnabled(${realIdx})">${off?'▶ فعال کن':'⏸ غیرفعال'}</button>
       <button style="background:#e3f2fd;color:#0277bd" onclick="editMedItem(${realIdx})">ویرایش</button>
       <button onclick="deleteMedItem(${realIdx})">حذف</button></div>`;
@@ -2855,6 +2859,20 @@ function medItemMatchesDay(m,day,jsWeekday){
 }
 // همه‌ی برنامه‌های فعالِ «همین روز، همین تانک و همین ساعت» رو برمی‌گردونه (نه فقط یکی) —
 // چون ممکنه هم‌زمان هم یه داروی مخصوصِ همون روز داشته باشیم، هم یه ویتامینِ روزانه/هفتگی که سرِ همون ساعت شروع می‌شه؛ هر دو باید با هم دیده بشن.
+// آیا این برنامه همین الان (بدونِ نگاه به تانک) فعاله؟ — برای رنگی‌کردنِ لیست
+function medActiveNow(m,day){
+  if(m.enabled===false||day==null)return false;
+  const hour=new Date().getHours();
+  if(!medItemMatchesDay(m,day,new Date().getDay()))return false;
+  if(m.from==null&&m.to==null)return true;
+  const f=m.from!=null?m.from:0,t=m.to!=null?m.to:24;
+  if(m.continuous&&m.type==='age'&&m.toDay&&m.toDay>m.day){
+    if(day===m.day)return hour>=f;
+    if(day===m.toDay)return hour<t;
+    return true;
+  }
+  return hour>=f&&hour<t;
+}
 function pickActiveMedItems(day,tankIdx){
   const jsWeekday=new Date().getDay();
   const hour=new Date().getHours();
