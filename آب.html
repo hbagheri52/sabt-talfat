@@ -199,10 +199,12 @@ if('serviceWorker' in navigator){
   #settingsScreen .med-list-row .t{font-weight:800;color:#12240f}
 </style>
 <style>
-#arcFull{position:fixed;inset:0;z-index:9999;background:#fff;overflow:auto;color:#000;direction:rtl;font-family:inherit}
+#arcFull{box-sizing:border-box;max-width:100vw;overflow-x:hidden;position:fixed;inset:0;z-index:9999;background:#fff;overflow:auto;color:#000;direction:rtl;font-family:inherit}
 #arcFull .arcf-bar{position:sticky;top:0;display:flex;gap:8px;padding:10px;background:#1b5e20;z-index:2}
 #arcFull .arcf-bar button{flex:1;padding:12px;border:0;border-radius:10px;font-weight:800;font-size:14px;background:#fff;color:#1b5e20;font-family:inherit}
-#arcFullBody{padding:12px 14px 40px}
+#arcFullBody{padding:12px 8px 40px;box-sizing:border-box;max-width:100vw}
+#arcFullBody *{box-sizing:border-box}
+#arcFullBody td,#arcFullBody th{word-break:break-word}
 #arcFullBody h2{font-size:16px;margin:0 0 4px}
 #arcFullBody h3{font-size:14px;margin:18px 0 6px;padding:5px 8px;background:#e8f5e9;border-radius:6px}
 #arcFullBody table{width:100%;border-collapse:collapse;font-size:11.5px;margin-bottom:6px}
@@ -1179,14 +1181,14 @@ async function openFullArchive(){
     });
     let days=Object.keys(byDay).sort();if(!asc)days.reverse();
     html+=`<h3>🕒 جدول زمانیِ تانک‌ها — مقدارها با فاصله‌ی بینشان</h3><div style="font-size:10.5px;color:#555;margin-bottom:6px">در هر ستون، بینِ دو مقدارِ لیتر، زمانِ بینِ آن دو بارِ پر شدنِ <b>همان تانک</b> نوشته شده (⏱). ثبت‌های دستیِ بدونِ ساعت در این جدول نیستند.</div>
-    <table><thead><tr><th>روز جوجه</th><th>${TANK_TAG[0]}</th><th>${TANK_TAG[1]}</th><th>${TANK_TAG[2]}</th></tr></thead><tbody>`;
+    <table style="table-layout:fixed;width:100%"><colgroup><col style="width:15%"><col style="width:28.3%"><col style="width:28.3%"><col style="width:28.3%"></colgroup><thead><tr><th>روز جوجه</th><th>${TANK_TAG[0]}</th><th>${TANK_TAG[1]}</th><th>${TANK_TAG[2]}</th></tr></thead><tbody>`;
     days.forEach(d=>{
       const g=byDay[d];const age=computeAgeForFarmDate(d);
       const cell=t=>{
         let nodes=g.nodes[t].slice();if(!asc)nodes.reverse();
         if(!nodes.length)return '<td style="color:#bbb">—</td>';
         return '<td style="vertical-align:top;padding:2px">'+nodes.map(n=>n.gap!=null
-          ?`<div class="gapc" style="font-size:10px;font-weight:800;background:#fff8e1;border-radius:6px;margin:2px 0;padding:1px 3px">⏱ ${gapText(n.gap)}</div>`
+          ?`<div class="gapc" style="font-size:9.5px;font-weight:800;background:#fff8e1;border-radius:6px;margin:2px 0;padding:1px 2px;line-height:1.35">⏱ ${gapText(n.gap)}</div>`
           :`<div style="background:#e3f2fd;border-radius:6px;padding:2px 3px"><b>${toPersian(n.l.totalAmount)}</b> <span style="font-size:10px;color:#444">${n.l.time}${isPreDawnTime(n.l)?' 🌙':''}${n.l.manual?' (دستی)':''}</span></div>`).join('')+'</td>';
       };
       html+=`<tr><td style="font-weight:900;white-space:nowrap">${age?'روز '+toPersian(age):toPersian(d)}<br><span style="font-size:10px;font-weight:400">${g.name||''}</span></td>${cell(0)}${cell(1)}${cell(2)}</tr>`;
