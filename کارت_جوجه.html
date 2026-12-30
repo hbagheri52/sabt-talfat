@@ -2101,7 +2101,7 @@ function loadCountForHall(l,hallNum,hallInitCounts){
   return 0;
 }
 
-function jDiff(a,b){return Math.round((j2g(b.y,b.m,b.d)-j2g(a.y,a.m,a.d))/86400000);}
+function jDiff(a,b){if(!a||!b)return NaN; /* تاریخِ نامعتبر قبلاً کلِ صفحه را با خطا می‌انداخت */ return Math.round((j2g(b.y,b.m,b.d)-j2g(a.y,a.m,a.d))/86400000);}
 
 // سن هر ثبت رو همیشه از روی تاریخ ورود واقعی دوره (p.date) و تاریخ خود ثبت (e.date) بازمحاسبه می‌کنه
 // چون اپ کارگران گاهی به‌خاطر عدم دسترسی به لیست دوره‌ها موقع ثبت، سن رو اشتباه (پیش‌فرض ۱) ذخیره می‌کنه
@@ -4940,8 +4940,8 @@ async function renderHome(){
   const totalFeedKg=(entriesData||[]).reduce((s,e)=>s+(e.feed||0),0);
   const totalLoaded=(loadsData||[]).reduce((s,l)=>s+(l.count||0),0);
   const alive=(p.count||0)-totalOut-totalLoaded;
-  const lastEntry=(entriesData||[]).length?entriesData.reduce((mx,e)=>(!mx||jDiff(parseJ(mx.date),parseJ(e.date))<0?e:mx),null):null;
-  const todayAgeReal=p.date?jDiff(parseJ(p.date),todayJ())+1:'—';
+  const lastEntry=(entriesData||[]).length?entriesData.filter(e=>e&&parseJ(e.date)).reduce((mx,e)=>(!mx||jDiff(parseJ(mx.date),parseJ(e.date))<0?e:mx),null):null;
+  const todayAgeReal=(p.date&&parseJ(p.date))?jDiff(parseJ(p.date),todayJ())+1:'—';
   const todayAge=isFin(p)?'—':todayAgeReal;
   const rows=[...(entriesData||[])].sort((a,b)=>(b.date||'').localeCompare(a.date||'')).slice(0,5).map(e=>{
     const isLegacyEntryHome=!('_dayDone' in e)&&!('_nightDone' in e);
