@@ -587,7 +587,7 @@ if('serviceWorker' in navigator){
       <p style="font-size:11px;color:#999;margin:0 0 10px">کلِ ثبت‌های آب را یک‌جا در یک صفحه می‌بینی (از اولین روز تا امروز) و می‌توانی چاپ یا PDF بگیری.</p>
       <div class="set-row"><label>تانک</label>
         <select id="prTank" style="padding:8px;border:1px solid #ccc;border-radius:8px">
-          <option value="all">همه‌ی تانک‌ها (جدا جدا)</option><option value="cmp">📊 مقایسه‌ی ۳ تانک کنار هم</option><option value="tl">🕒 یک جدول زمانی: روز جوجه، ساعت پر شدن و فاصله هر تانک</option><option value="0">۱و۲</option><option value="1">۳و۴</option><option value="2">۵و۶</option>
+          <option value="all">همه‌ی تانک‌ها (جدا جدا)</option><option value="cmp">📊 مقایسه‌ی ۳ تانک کنار هم</option><option value="tl">🕒 جدول زمانی: مقدارها با فاصله‌ی بینِ دو بار پر شدن</option><option value="0">۱و۲</option><option value="1">۳و۴</option><option value="2">۵و۶</option>
         </select>
       </div>
       <div class="set-row"><label>ترتیب</label>
@@ -1166,18 +1166,30 @@ async function openFullArchive(){
   let html=`<h2>💧 آرشیو کامل مصرف آب — دوره ${PERIOD_CODE||''}</h2><div style="font-size:11px;color:#555">تاریخ گزارش: ${toPersian(todayStr)} · ${toPersian(nowD.getHours())}:${String(nowD.getMinutes()).padStart(2,'0').replace(/\d/g,d=>'۰۱۲۳۴۵۶۷۸۹'[d])}</div>`;
   if(sel==='tl'){
     const ev=log.filter(l=>!isUntimedItem(l)&&Number.isFinite(+l.ts)&&l.totalAmount!=null).map(l=>({...l,ts:+l.ts})).sort((a,b)=>a.ts-b.ts);
-    const lastOf={};
-    const rowsArr=ev.map(l=>{const prev=lastOf[l.tank]||null;lastOf[l.tank]=l;return {l,gap:prev?l.ts-prev.ts:null};});
-    if(!asc)rowsArr.reverse();
-    html+=`<h3>🕒 جدول زمانیِ پر شدنِ تانک‌ها</h3><div style="font-size:10.5px;color:#555;margin-bottom:6px">هر ردیف یک بار پر شدن است؛ مقدارش زیرِ ستونِ تانکِ خودش آمده. «فاصله» همان فاصله‌ی آرشیو است: از دفعه‌ی قبلیِ پر شدنِ <b>همین تانک</b> (نه نسبت به تانکِ دیگر). ثبت‌های دستیِ بدونِ ساعت در این جدول نیستند.</div>
-    <table><thead><tr><th>روز جوجه</th><th>ساعت</th><th>${TANK_TAG[0]}</th><th>${TANK_TAG[1]}</th><th>${TANK_TAG[2]}</th><th>فاصله از قبلیِ همین تانک</th></tr></thead><tbody>`;
-    let lastDay='';
-    rowsArr.forEach(r=>{
-      const l=r.l,dayHead=l.farmDate!==lastDay;lastDay=l.farmDate;
-      const age=computeAgeForFarmDate(l.farmDate);
-      if(dayHead){html+=`<tr class="dayhead"><td colspan="6">${age?'روز '+toPersian(age):toPersian(l.farmDate)} ${l.farmDayName||''}</td></tr>`;}
-      const cells=[0,1,2].map(t=>t===l.tank?`<td style="background:#e3f2fd"><b>${toPersian(l.totalAmount)}</b></td>`:'<td></td>').join('');
-      html+=`<tr><td style="font-weight:800">${age?toPersian(age):'—'}</td><td>${l.time}${isPreDawnTime(l)?' 🌙':''}${l.manual?' <span style="font-size:9px">(دستی)</span>':''}</td>${cells}<td class="gapc">${r.gap!=null?gapText(r.gap):'—'}</td></tr>`;
+    // برای هر تانک: دنباله‌ی «مقدار، فاصله، مقدار، فاصله، ...» (فاصله = زمانِ بینِ دو بارِ پر شدنِ همین تانک)
+    const byDay={};
+    [0,1,2].forEach(t=>{
+      let prev=null;
+      ev.filter(l=>l.tank===t).forEach(l=>{
+        const dd=(byDay[l.farmDate]=byDay[l.farmDate]||{name:l.farmDayName||'',nodes:[[],[],[]]});
+        if(prev)dd.nodes[t].push({gap:l.ts-prev.ts});
+        dd.nodes[t].push({l});
+        prev=l;
+      });
+    });
+    let days=Object.keys(byDay).sort();if(!asc)days.reverse();
+    html+=`<h3>🕒 جدول زمانیِ تانک‌ها — مقدارها با فاصله‌ی بینشان</h3><div style="font-size:10.5px;color:#555;margin-bottom:6px">در هر ستون، بینِ دو مقدارِ لیتر، زمانِ بینِ آن دو بارِ پر شدنِ <b>همان تانک</b> نوشته شده (⏱). ثبت‌های دستیِ بدونِ ساعت در این جدول نیستند.</div>
+    <table><thead><tr><th>روز جوجه</th><th>${TANK_TAG[0]}</th><th>${TANK_TAG[1]}</th><th>${TANK_TAG[2]}</th></tr></thead><tbody>`;
+    days.forEach(d=>{
+      const g=byDay[d];const age=computeAgeForFarmDate(d);
+      const cell=t=>{
+        let nodes=g.nodes[t].slice();if(!asc)nodes.reverse();
+        if(!nodes.length)return '<td style="color:#bbb">—</td>';
+        return '<td style="vertical-align:top;padding:2px">'+nodes.map(n=>n.gap!=null
+          ?`<div class="gapc" style="font-size:10px;font-weight:800;background:#fff8e1;border-radius:6px;margin:2px 0;padding:1px 3px">⏱ ${gapText(n.gap)}</div>`
+          :`<div style="background:#e3f2fd;border-radius:6px;padding:2px 3px"><b>${toPersian(n.l.totalAmount)}</b> <span style="font-size:10px;color:#444">${n.l.time}${isPreDawnTime(n.l)?' 🌙':''}${n.l.manual?' (دستی)':''}</span></div>`).join('')+'</td>';
+      };
+      html+=`<tr><td style="font-weight:900;white-space:nowrap">${age?'روز '+toPersian(age):toPersian(d)}<br><span style="font-size:10px;font-weight:400">${g.name||''}</span></td>${cell(0)}${cell(1)}${cell(2)}</tr>`;
     });
     html+=`</tbody></table>`;
     box.innerHTML=html;document.getElementById('arcFull').scrollTop=0;return;
