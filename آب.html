@@ -587,7 +587,7 @@ if('serviceWorker' in navigator){
       <p style="font-size:11px;color:#999;margin:0 0 10px">کلِ ثبت‌های آب را یک‌جا در یک صفحه می‌بینی (از اولین روز تا امروز) و می‌توانی چاپ یا PDF بگیری.</p>
       <div class="set-row"><label>تانک</label>
         <select id="prTank" style="padding:8px;border:1px solid #ccc;border-radius:8px">
-          <option value="all">همه‌ی تانک‌ها (جدا جدا)</option><option value="cmp">📊 مقایسه‌ی ۳ تانک کنار هم</option><option value="0">۱و۲</option><option value="1">۳و۴</option><option value="2">۵و۶</option>
+          <option value="all">همه‌ی تانک‌ها (جدا جدا)</option><option value="cmp">📊 مقایسه‌ی ۳ تانک کنار هم</option><option value="tl">🕒 یک جدول زمانی: ساعت پر شدن + فاصله بین تانک‌ها</option><option value="0">۱و۲</option><option value="1">۳و۴</option><option value="2">۵و۶</option>
         </select>
       </div>
       <div class="set-row"><label>ترتیب</label>
@@ -1158,12 +1158,34 @@ async function openFullArchive(){
   log=(log||[]).filter(l=>l&&l.farmDate&&l.time&&!isCorruptLogItem(l));
   const sel=document.getElementById('prTank').value;
   const asc=document.getElementById('prOrder').value==='asc';
-  const tanks=(sel==='all'||sel==='cmp')?[0,1,2]:[+sel];
+  const tanks=(sel==='all'||sel==='cmp'||sel==='tl')?[0,1,2]:[+sel];
   const nowD=new Date();
   const jd=gregorianToJalali(nowD.getFullYear(),nowD.getMonth()+1,nowD.getDate());
   const todayStr=`${jd[0]}/${String(jd[1]).padStart(2,'0')}/${String(jd[2]).padStart(2,'0')}`;
   const gapText=ms=>{const m=Math.round(ms/60000);if(m<1)return '<۱ دقیقه';const h=Math.floor(m/60),mm=m%60;return (h?toPersian(h)+' ساعت':'')+(h&&mm?' و ':'')+(mm?toPersian(mm)+' دقیقه':'');};
   let html=`<h2>💧 آرشیو کامل مصرف آب — دوره ${PERIOD_CODE||''}</h2><div style="font-size:11px;color:#555">تاریخ گزارش: ${toPersian(todayStr)} · ${toPersian(nowD.getHours())}:${String(nowD.getMinutes()).padStart(2,'0').replace(/\d/g,d=>'۰۱۲۳۴۵۶۷۸۹'[d])}</div>`;
+  if(sel==='tl'){
+    const ev=log.filter(l=>!isUntimedItem(l)&&Number.isFinite(+l.ts)&&l.totalAmount!=null).map(l=>({...l,ts:+l.ts})).sort((a,b)=>a.ts-b.ts);
+    const lastOf={};
+    const rowsArr=ev.map((l,i)=>{
+      const prevAny=i>0?ev[i-1]:null,prevSame=lastOf[l.tank]||null;
+      lastOf[l.tank]=l;
+      return {l,gapAny:prevAny?l.ts-prevAny.ts:null,prevAnyTank:prevAny?prevAny.tank:null,gapSame:prevSame?l.ts-prevSame.ts:null};
+    });
+    if(!asc)rowsArr.reverse();
+    html+=`<h3>🕒 جدول زمانیِ پر شدنِ تانک‌ها</h3><div style="font-size:10.5px;color:#555;margin-bottom:6px">هر ردیف یک بار پر شدن است؛ مقدارش زیرِ ستونِ تانکِ خودش آمده. «فاصله از ثبت قبلی» یعنی از آخرین ثبتِ هر تانکی؛ «فاصله از قبلیِ همین تانک» یعنی از دفعه‌ی پیشِ همان تانک. ثبت‌های دستیِ بدونِ ساعت در این جدول نیستند.</div>
+    <table><thead><tr><th>تاریخ</th><th>ساعت</th><th>${TANK_TAG[0]}</th><th>${TANK_TAG[1]}</th><th>${TANK_TAG[2]}</th><th>فاصله از ثبت قبلی</th><th>فاصله از قبلیِ همین تانک</th></tr></thead><tbody>`;
+    let lastDay='';
+    rowsArr.forEach(r=>{
+      const l=r.l,dayHead=l.farmDate!==lastDay;lastDay=l.farmDate;
+      if(dayHead){const age=computeAgeForFarmDate(l.farmDate);html+=`<tr class="dayhead"><td colspan="7">${toPersian(l.farmDate)} ${l.farmDayName||''}${age?' · روز '+toPersian(age):''}</td></tr>`;}
+      const cells=[0,1,2].map(t=>t===l.tank?`<td style="background:#e3f2fd"><b>${toPersian(l.totalAmount)}</b></td>`:'<td></td>').join('');
+      const fromTank=r.prevAnyTank!=null&&r.prevAnyTank!==l.tank?` <span style="font-size:9.5px;color:#555">(از ${TANK_TAG[r.prevAnyTank]})</span>`:'';
+      html+=`<tr><td style="font-size:10px">${toPersian(l.farmDate.slice(5))}</td><td>${l.time}${isPreDawnTime(l)?' 🌙':''}${l.manual?' <span style="font-size:9px">(دستی)</span>':''}</td>${cells}<td class="gapc">${r.gapAny!=null?gapText(r.gapAny)+fromTank:'—'}</td><td class="gapc">${r.gapSame!=null?gapText(r.gapSame):'—'}</td></tr>`;
+    });
+    html+=`</tbody></table>`;
+    box.innerHTML=html;document.getElementById('arcFull').scrollTop=0;return;
+  }
   if(sel==='cmp'){
     const fa=n=>toPersian(Math.round(n));
     const calc=tanks.map(ti=>computeCalculatedDaySumsForTank(ti,log));
