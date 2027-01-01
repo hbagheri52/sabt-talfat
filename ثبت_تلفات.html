@@ -74,6 +74,7 @@ body{font-family:'Vazirmatn',sans-serif;background:#f0f4f0;min-height:100vh;dire
     <button onclick="selectShift('day')" style="flex:1;padding:20px 10px;border:none;border-radius:16px;background:linear-gradient(135deg,#f57f17,#ffa000);color:#fff;font-family:Vazirmatn,sans-serif;font-size:18px;font-weight:900;cursor:pointer;box-shadow:0 4px 12px rgba(245,127,23,.4)">☀️<br>روز</button>
     <button onclick="selectShift('night')" style="flex:1;padding:20px 10px;border:none;border-radius:16px;background:linear-gradient(135deg,#1a237e,#283593);color:#fff;font-family:Vazirmatn,sans-serif;font-size:18px;font-weight:900;cursor:pointer;box-shadow:0 4px 12px rgba(26,35,126,.4)">🌙<br>شب</button>
   </div>
+  <button onclick="doFullLogout()" style="margin-top:26px;background:none;border:none;color:#777;font-family:Vazirmatn,sans-serif;font-size:12px;text-decoration:underline;cursor:pointer">تغییر دوره (ورود با کد دیگر)</button>
 </div>
 
 <!-- اپ اصلی -->
@@ -698,7 +699,20 @@ async function doLogin(){
   }
 }
 
+// خروج: برمی‌گرده به صفحه‌ی انتخاب «روز / شب» (دوره همون می‌مونه و دوباره کد نمی‌خواد)
 function doLogout(){
+  SHIFT='';
+  const pn=document.getElementById('shiftPeriodName');
+  const nm=(pn&&pn.textContent)||PERIOD_CODE||'';
+  document.getElementById('hdrSub').textContent=`دوره: ${nm}`;
+  document.getElementById('loginScreen').style.display='none';
+  document.getElementById('shiftScreen').style.display='flex';
+  document.getElementById('mainApp').style.display='none';
+  const sb=document.getElementById('sendBtn');if(sb)sb.textContent='📤 ارسال به کارت جوجه';
+  TARGET_DATE='';
+}
+// خروج کامل از دوره (برگشت به صفحه‌ی کد دوره)
+function doFullLogout(){
   FARM='';PERIOD_ID='';PERIOD_CODE='';SHIFT='';
   document.getElementById('codeInput').value='';
   document.getElementById('loginScreen').style.display='flex';
