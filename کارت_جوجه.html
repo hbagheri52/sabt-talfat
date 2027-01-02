@@ -3589,7 +3589,7 @@ async function showPeriodSelector(){
   document.getElementById('pg-selector').classList.add('on');
   document.querySelectorAll('.nav button').forEach(b=>b.classList.remove('on'));
   const _fl=document.getElementById('psFarmLabel');if(_fl)_fl.textContent='مزرعه: '+FARM;
-  const _hf2=document.getElementById('hdFarm');if(_hf2)_hf2.textContent='🏡 '+FARM+' · v1210e';
+  const _hf2=document.getElementById('hdFarm');if(_hf2)_hf2.textContent='🏡 '+FARM+' · v1211-backup';
   const local=lsG('periods')||[];
   if(local.length){window._allPeriods=local;_renderPeriodList(local);}
   try{
@@ -3735,7 +3735,7 @@ async function selectPeriod(id){
     await cloudSet('active',id);
   }
   ensureViewBanner();
-  const _hf3=document.getElementById('hdFarm');if(_hf3)_hf3.textContent='🏡 '+FARM+' · v1210e';
+  const _hf3=document.getElementById('hdFarm');if(_hf3)_hf3.textContent='🏡 '+FARM+' · v1211-backup';
   document.querySelectorAll('.pg').forEach(p=>p.classList.remove('on'));
   document.getElementById('pg-home').classList.add('on');
   document.querySelectorAll('.nav button').forEach(b=>b.classList.remove('on'));
@@ -3749,7 +3749,7 @@ async function selectPeriod(id){
 async function initApp(){
   const s=todayJ();
   // hdDate از setHdDate مدیریت میشه
-  const _hf=document.getElementById('hdFarm');if(_hf)_hf.textContent='🏡 '+FARM+' · v1210e';
+  const _hf=document.getElementById('hdFarm');if(_hf)_hf.textContent='🏡 '+FARM+' · v1211-backup';
   // اول از localStorage نشون بده (بدون انتظار)
   renderHome();
   loadCardNames();
