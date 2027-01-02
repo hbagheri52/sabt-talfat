@@ -542,6 +542,7 @@ textarea.med-font{border-radius:12px;font-size:13px;}
         <div style="font-size:13px;font-weight:800;color:var(--g);margin-bottom:8px">📥 خروجی (بکاپ)</div>
         <div class="btn-row" style="margin-top:0;flex-direction:column;gap:7px">
           <button class="btn btn-g btn-blk" onclick="exportJSON()">💾 بکاپ JSON (کامل)</button>
+          <button class="btn btn-blue btn-blk" onclick="exportJSON(true)">📤 ارسال بکاپ (تلگرام / واتساپ / …)</button>
           <button class="btn btn-out btn-blk" onclick="exportCSV()">📊 خروجی اکسل (CSV)</button>
         </div>
       </div>
@@ -549,7 +550,7 @@ textarea.med-font{border-radius:12px;font-size:13px;}
         <div style="font-size:13px;font-weight:800;color:var(--gold);margin-bottom:8px">📤 بازیابی از JSON</div>
         <label style="display:block;background:var(--gold);color:#fff;border-radius:9px;padding:10px;text-align:center;font-size:13px;font-weight:700;cursor:pointer">
           📂 انتخاب فایل JSON
-          <input type="file" accept=".json" style="display:none" onchange="importJSON(this)">
+          <input type="file" accept=".json,application/json" multiple style="display:none" onchange="importJSON(this)">
         </label>
       </div>
     </div>
@@ -2667,6 +2668,7 @@ async function sendBackupToTelegram(active){
     const periods=periodsRaw,activeId=activeIdRaw||'';
     const gWorkers=gWorkersRaw||[],gWkPay=gWkPayRaw||[],gWkBuy=gWkBuyRaw||[],gExp=gExpRaw||[];
     const bk={version:3,date:new Date().toISOString(),farm:FARM,active:activeId,periods:[],workers:gWorkers,workerPayments:gWkPay,workerPurchases:gWkBuy,expenses:gExp};
+    try{bk.globalExtra=await bkCollectGlobal(cloudGet);}catch(e){}
     // چون قبلاً برای هر دوره (حتی دوره‌های تموم‌شده‌ی قدیمی) ۶ نوع داده جدا از سرور می‌خواند
     // و همین باعث کندی/هنگ صفحه می‌شد، مخصوصاً وقتی چندتا روز پشت‌سرهم ویرایش می‌شدن
     const activeP=periods.find(p=>p.id===activeId);
@@ -2695,7 +2697,8 @@ async function sendBackupToTelegram(active){
         whmed:whmedRaw||[],
         whmedstock:whmedstockRaw||{},
         exp:expRaw||[],
-        expfixed:expfixedRaw||{}
+        expfixed:expfixedRaw||{},
+        extra:await bkCollectExtra(cloudGet,activeP.id).catch(()=>({}))
       });
     }
     const pCode=(activeP&&activeP.code)?activeP.code:'backup';
@@ -2906,7 +2909,29 @@ async function uploadToCloud(silent){
   _uploading=true;
   try{await _uploadToCloudInner(silent===true);}finally{_uploading=false;}
 }
+// جواب واقعیِ نوشتن: Promise.allSettled همیشه «fulfilled» برمی‌گردونه حتی وقتی نوشتن شکست خورده؛
+// پس باید دنبال یک نوشتنِ واقعاً موفق (true) بگردیم
+function _anyWriteOk(o){
+  if(o===true)return true;
+  if(Array.isArray(o))return o.some(_anyWriteOk);
+  if(o&&typeof o==='object'&&'status' in o)return o.status==='fulfilled'&&_anyWriteOk(o.value);
+  return false;
+}
+async function _serverReachable(){
+  try{
+    if(typeof navigator!=='undefined'&&navigator.onLine===false)return false;
+    const r=await fetch(`${SB_URL}/rest/v1/kv_store?farm=eq.${FARM}&select=key&limit=1`,{headers:{'apikey':SB_KEY,'Authorization':'Bearer '+SB_KEY},cache:'no-store',signal:AbortSignal.timeout(6000)});
+    return r.ok;
+  }catch(e){return false;}
+}
 async function _uploadToCloudInner(silent){
+  // اگه اینترنت/سرور در دسترس نیست، هیچ چیزی «ارسال‌شده» حساب نشه و علامتِ «در انتظار ارسال» بمونه
+  if(!(await _serverReachable())){
+    _pendingUpload=true;try{lsS('pending_upload',true);}catch(e){}
+    updateSyncStatus('local',true);
+    if(!silent)toast('⚠️ اینترنت/سرور در دسترس نیست — اطلاعات روی گوشی می‌مونه و بعداً خودکار ارسال می‌شه',5000);
+    return;
+  }
   if(!silent)toast('⏳ در حال آپلود...');
   updateSyncStatus('syncing');
   const periods=lsG('periods')||[];
@@ -2945,7 +2970,7 @@ async function _uploadToCloudInner(silent){
     }
   }
   const results=await Promise.all(tasks);
-  const anyOk=results.some(r=>r.some(x=>x.status==='fulfilled'));
+  const anyOk=_anyWriteOk(results);
   if(anyOk){
     updateSyncStatus('synced');
     lsS('pending_upload',false);_pendingUpload=false;
@@ -10421,13 +10446,42 @@ function dayNameOfDate2(dateStr){
 }
 
 /* ═══ BACKUP ═══ */
-async function exportJSON(share,onlyActive){
+// کلیدهای دیگرِ هر دوره که قبلاً در بکاپ نبودن (واکسن، تنظیمات آب، برنامه‌ی دارو، قیمت‌ها و …)
+const BK_EXTRA_PREFIXES=['vac_','waterCfg_','waterMedSchedule_','waterVaccineDays_','whstock_','tierSchedule_','tierPriceHistory_','slPay_','inc_','whout_','r_','tempPlan_','fin_'];
+const BK_GLOBAL_EXTRA=['loans','partnerDraws','cardNames'];
+function bkGlobalKeys(){return [...BK_GLOBAL_EXTRA,'slaughterList_'+FARM];}
+function bkKeyAllowed(k){return typeof k==='string'&&(bkGlobalKeys().includes(k)||BK_EXTRA_PREFIXES.some(x=>k.indexOf(x)===0&&k.length>x.length));}
+async function bkCollectExtra(getter,periodId){const o={};for(const x of BK_EXTRA_PREFIXES){const v=await getter(x+periodId);if(v!==null&&v!==undefined)o[x+periodId]=v;}return o;}
+async function bkCollectGlobal(getter){const o={};for(const k of bkGlobalKeys()){const v=await getter(k);if(v!==null&&v!==undefined)o[k]=v;}return o;}
+async function exportJSON(share,onlyActive,_prefetched){
   // در حالت اشتراک‌گذاری، فقط از حافظهٔ همین گوشی می‌خوانیم (بدون شبکه) تا مرورگر اجازهٔ باز کردن منوی اشتراک را قبل از تمام‌شدن مهلتش نگیرد
   const cloudGet=async k=>lsG(k);
   let periods=await cloudGet('periods')||[];
   if(!periods.length){toast('⚠️ دوره‌ای وجود ندارد');return;}
   const activeId=await cloudGet('active')||'';
   if(onlyActive){const ap=periods.filter(p=>p.id===activeId);if(ap.length)periods=ap;}
+  // قبل از ساختن فایل، هرچی از دوره‌ها روی این گوشی نیومده از سرور می‌گیریم (وگرنه دوره‌های قدیمی خالی/ناقص وارد بکاپ می‌شدن)
+  if(!_prefetched){
+    const t0=Date.now();
+    try{
+      const CORE=['e_','l_','w_','blk_','med_','rat_','wh_','whmed_','whmedstock_','exp_','expfixed_'];
+      const ks=[...bkGlobalKeys()];
+      periods.forEach(p=>[...CORE,...BK_EXTRA_PREFIXES].forEach(x=>ks.push(x+p.id)));
+      window._bkTried=window._bkTried||new Set();
+      const need=ks.filter(k=>lsG(k)===null&&!window._bkTried.has(k));
+      need.forEach(k=>window._bkTried.add(k)); // کلیدی که سرور هم نداره هر بار دوباره پرسیده نشه
+      if(need.length&&!(typeof navigator!=='undefined'&&navigator.onLine===false)){
+        toast(`⏳ در حال جمع‌آوری اطلاعات همه دوره‌ها از سرور (${periods.length} دوره)...`,4000);
+        const run=(async()=>{for(let i=0;i<need.length;i+=12){await Promise.all(need.slice(i,i+12).map(k=>Promise.resolve(window.cloudGet(k)).catch(()=>null)));}})();
+        await Promise.race([run,new Promise(r=>setTimeout(r,25000))]);
+      }
+    }catch(e){}
+    // منوی اشتراک‌گذاری اندروید فقط بلافاصله بعد از لمسِ کاربر باز می‌شه؛ اگه جمع‌آوری طول کشید، یه لمسِ تازه می‌خوایم
+    if(share===true&&Date.now()-t0>3000){
+      showConfirm('✅ بکاپ همه دوره‌ها آماده شد. الان ارسال شود؟',()=>exportJSON(true,onlyActive,true));
+      return;
+    }
+  }
   const [gWorkers,gWkPay,gWkBuy,gExp]=await Promise.all([
     cloudGet('workers').then(v=>v||[]),
     cloudGet('workerPayments').then(v=>v||[]),
@@ -10435,11 +10489,13 @@ async function exportJSON(share,onlyActive){
     cloudGet('expenses').then(v=>v||[])
   ]);
   const bk={version:3,date:new Date().toISOString(),farm:FARM,active:activeId,periods:[],workers:gWorkers,workerPayments:gWkPay,workerPurchases:gWkBuy,expenses:gExp};
+  bk.globalExtra=await bkCollectGlobal(cloudGet);
   for(const p of periods){bk.periods.push({info:p,entries:await cloudGet(`e_${p.id}`)||[],loads:await cloudGet(`l_${p.id}`)||[],weights:await cloudGet(`w_${p.id}`)||[],blackouts:await cloudGet(`blk_${p.id}`)||[],meds:await cloudGet(`med_${p.id}`)||[],rations:await cloudGet(`rat_${p.id}`)||[],warehouse:await cloudGet(`wh_${p.id}`)||[],
         whmed:await cloudGet(`whmed_${p.id}`)||[],
         whmedstock:await cloudGet(`whmedstock_${p.id}`)||{},
         exp:await cloudGet(`exp_${p.id}`)||[],
-        expfixed:await cloudGet(`expfixed_${p.id}`)||{}});}
+        expfixed:await cloudGet(`expfixed_${p.id}`)||{},
+        extra:await bkCollectExtra(cloudGet,p.id)});}
   const activeP=periods.find(p=>p.id===activeId);
   const periodTag=(activeP&&activeP.code)?activeP.code.replace(/[^\w\-آ-ی۰-۹]/g,''):'';
   const blob=new Blob([JSON.stringify(bk,null,2)],{type:'application/json;charset=utf-8'});
@@ -10539,41 +10595,93 @@ async function _shareBackup(){
     toast('⚠️ منوی اشتراک باز نشد ('+((e&&e.name)||'?')+'): '+String((e&&e.message)||'').slice(0,80),6000);
   }
 }
-async function importJSON(input){
-  const file=input.files[0];if(!file)return;
-  const reader=new FileReader();
-  reader.onload=async e=>{
-    try{
-      const bk=JSON.parse(e.target.result);
-      if(!bk.periods||!Array.isArray(bk.periods)){toast('⚠️ فایل نامعتبر');return;}
-      showConfirm(`${bk.periods.length} دوره بازیابی شود؟`,async()=>{
-        let periods=await cloudGet('periods')||[];
-        if(bk.workers?.length)await cloudSet('workers',bk.workers);
-        if(bk.workerPayments?.length)await cloudSet('workerPayments',bk.workerPayments);
-        if(bk.workerPurchases?.length)await cloudSet('workerPurchases',bk.workerPurchases);
-        if(bk.expenses?.length)await cloudSet('expenses',bk.expenses);
-        for(const pd of bk.periods){
-          const p=pd.info,idx=periods.findIndex(x=>x.id===p.id);
-          if(idx>=0)periods[idx]=p;else periods.push(p);
-          if(pd.entries?.length)await cloudSet(`e_${p.id}`,pd.entries);
-          if(pd.loads?.length)await cloudSet(`l_${p.id}`,pd.loads);
-          if(pd.weights?.length)await cloudSet(`w_${p.id}`,pd.weights);
-          if(pd.blackouts?.length)await cloudSet(`blk_${p.id}`,pd.blackouts);
-          if(pd.meds?.length)await cloudSet(`med_${p.id}`,pd.meds);
-          if(pd.rations?.length)await cloudSet(`rat_${p.id}`,pd.rations);
-          if(pd.warehouse?.length)await cloudSet(`wh_${p.id}`,pd.warehouse);
-          if(pd.whmed?.length)await cloudSet(`whmed_${p.id}`,pd.whmed);
-          if(pd.whmedstock&&Object.keys(pd.whmedstock).length)await cloudSet(`whmedstock_${p.id}`,pd.whmedstock);
-          if(pd.exp?.length)await cloudSet(`exp_${p.id}`,pd.exp);
-          if(pd.expfixed&&Object.keys(pd.expfixed).length)await cloudSet(`expfixed_${p.id}`,pd.expfixed);
-        }
-        await cloudSet('periods',periods);if(bk.active)await cloudSet('active',bk.active);
-        input.value='';toast(`✅ ${bk.periods.length} دوره بازیابی شد`);
-        await renderReport();await renderHome();
-      });
-    }catch(err){toast('⚠️ خطا در خواندن فایل');console.error(err);}
+// ادغام دو آرایه: آیتم‌های دارای id با id، بقیه با محتوا یکی حساب می‌شن؛ اگه تکراری بود نسخه‌ی تازه‌تر می‌مونه
+function bkMergeArr(older,newer){
+  older=Array.isArray(older)?older:[];newer=Array.isArray(newer)?newer:[];
+  const out=[],idx=new Map();
+  const put=x=>{
+    if(x===null||x===undefined)return;
+    const k=(typeof x==='object'&&x.id!=null)?'id:'+x.id:'js:'+JSON.stringify(x);
+    if(idx.has(k))out[idx.get(k)]=x;else{idx.set(k,out.length);out.push(x);}
   };
-  reader.readAsText(file,'UTF-8');
+  older.forEach(put);newer.forEach(put);
+  return out;
+}
+function bkMergeVal(older,newer){
+  if(newer===undefined||newer===null)return older;
+  if(older===undefined||older===null)return newer;
+  if(Array.isArray(older)&&Array.isArray(newer))return bkMergeArr(older,newer);
+  if(older&&newer&&typeof older==='object'&&typeof newer==='object'&&!Array.isArray(older)&&!Array.isArray(newer))return {...older,...newer};
+  return newer;
+}
+// چند فایل بکاپ → یک مجموعه. فایل‌ها بر اساس تاریخ ساخت مرتب می‌شن (قدیمی‌ترین اول)، پس نتیجه به ترتیب انتخاب فایل‌ها بستگی نداره
+function bkCombine(bks){
+  const sorted=[...bks].sort((a,b)=>String(a.date||'').localeCompare(String(b.date||'')));
+  const C={periods:new Map(),workers:[],workerPayments:[],workerPurchases:[],expenses:[],globalExtra:{},active:''};
+  const ARR=['loads','weights','blackouts','meds','rations','warehouse','whmed','exp'];
+  const OBJ=['whmedstock','expfixed'];
+  for(const bk of sorted){
+    ['workers','workerPayments','workerPurchases','expenses'].forEach(k=>{if(Array.isArray(bk[k]))C[k]=bkMergeArr(C[k],bk[k]);});
+    if(bk.globalExtra&&typeof bk.globalExtra==='object')for(const [k,v] of Object.entries(bk.globalExtra))C.globalExtra[k]=bkMergeVal(C.globalExtra[k],v);
+    if(bk.active)C.active=bk.active;
+    for(const pd of bk.periods){
+      if(!pd||!pd.info||!pd.info.id)continue;
+      const id=pd.info.id,cur=C.periods.get(id);
+      if(!cur){C.periods.set(id,{...pd,extra:{...(pd.extra||{})}});continue;}
+      cur.info={...cur.info,...pd.info};
+      cur.entries=(Array.isArray(cur.entries)&&cur.entries.length&&Array.isArray(pd.entries)&&pd.entries.length)?mergeEntriesArrays(pd.entries,cur.entries,[]):((pd.entries&&pd.entries.length)?pd.entries:cur.entries);
+      ARR.forEach(k=>{cur[k]=bkMergeArr(cur[k],pd[k]);});
+      OBJ.forEach(k=>{cur[k]=bkMergeVal(cur[k],pd[k]);});
+      cur.extra=cur.extra||{};
+      for(const [k,v] of Object.entries(pd.extra||{}))cur.extra[k]=bkMergeVal(cur.extra[k],v);
+    }
+  }
+  return C;
+}
+async function importJSON(input){
+  const files=[...(input.files||[])];if(!files.length)return;
+  const bks=[];
+  for(const f of files){try{const bk=JSON.parse(await f.text());if(bk&&Array.isArray(bk.periods))bks.push(bk);}catch(e){console.error(e);}}
+  if(!bks.length){toast('⚠️ فایل نامعتبر');input.value='';return;}
+  const C=bkCombine(bks);
+  const total=C.periods.size;
+  const raw=bks.reduce((n,b)=>n+b.periods.length,0);
+  const dup=raw>total?` (${raw-total} مورد تکراری با هم ادغام می‌شود)`:'';
+  showConfirm(`${total} دوره از ${bks.length} فایل بازیابی شود؟${dup}`,async()=>{
+    try{
+      let periods=await cloudGet('periods')||[];
+      if(C.workers.length)await cloudSet('workers',C.workers);
+      if(C.workerPayments.length)await cloudSet('workerPayments',C.workerPayments);
+      if(C.workerPurchases.length)await cloudSet('workerPurchases',C.workerPurchases);
+      if(C.expenses.length)await cloudSet('expenses',C.expenses);
+      for(const [k,v] of Object.entries(C.globalExtra)){if(bkKeyAllowed(k)&&v!==null&&v!==undefined)await cloudSet(k,v);}
+      for(const [id,pd] of C.periods){
+        const p=pd.info,idx=periods.findIndex(x=>x.id===p.id);
+        if(idx>=0)periods[idx]=p;else periods.push(p);
+        if(pd.entries?.length)await cloudSet(`e_${p.id}`,pd.entries);
+        if(pd.loads?.length)await cloudSet(`l_${p.id}`,pd.loads);
+        if(pd.weights?.length)await cloudSet(`w_${p.id}`,pd.weights);
+        if(pd.blackouts?.length)await cloudSet(`blk_${p.id}`,pd.blackouts);
+        if(pd.meds?.length)await cloudSet(`med_${p.id}`,pd.meds);
+        if(pd.rations?.length)await cloudSet(`rat_${p.id}`,pd.rations);
+        if(pd.warehouse?.length)await cloudSet(`wh_${p.id}`,pd.warehouse);
+        if(pd.whmed?.length)await cloudSet(`whmed_${p.id}`,pd.whmed);
+        if(pd.whmedstock&&Object.keys(pd.whmedstock).length)await cloudSet(`whmedstock_${p.id}`,pd.whmedstock);
+        if(pd.exp?.length)await cloudSet(`exp_${p.id}`,pd.exp);
+        if(pd.expfixed&&Object.keys(pd.expfixed).length)await cloudSet(`expfixed_${p.id}`,pd.expfixed);
+        for(const [k,v] of Object.entries(pd.extra||{})){
+          if(!bkKeyAllowed(k)||v===null||v===undefined)continue;
+          if(k.indexOf('_'+p.id)<0)continue; // فقط کلیدهای همین دوره
+          await cloudSet(k,v);
+        }
+      }
+      await cloudSet('periods',periods);
+      const curActive=await cloudGet('active');
+      if(C.active&&(bks.length===1||!curActive))await cloudSet('active',C.active);
+      input.value='';toast(`✅ ${total} دوره بازیابی شد`);
+      await renderReport();await renderHome();
+    }catch(err){toast('⚠️ خطا در بازیابی');console.error(err);}
+  });
 }
 async function exportCSV(){
   const aId=lsG('active')||await cloudGet('active')||'';
